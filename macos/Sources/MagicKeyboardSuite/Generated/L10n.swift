@@ -85,6 +85,13 @@ enum L10n {
             "layout.drivers.badgeMissing": "Pendent",
             "layout.drivers.selectFolder": "Triar carpeta…",
             "layout.drivers.selectZip": "Triar .zip…",
+            "layout.drivers.uninstall": "Desinstal·lar…",
+            "layout.drivers.uninstallConfirmTitle": "Desinstal·lar les disposicions oficials d'Apple?",
+            "layout.drivers.uninstallConfirmBody": "S'eliminaran de Windows les 17 llibreries de teclat Boot Camp d'Apple (*A.dll) i les seves entrades del registre, tornant a la disposició estàndard. Podràs tornar-les a instal·lar en qualsevol moment des d'un paquet Boot Camp.",
+            "layout.drivers.uninstalling": "Eliminant les disposicions Boot Camp d'Apple…",
+            "layout.drivers.uninstallSuccess": "S'han eliminat {0} disposició(ns) de teclat d'Apple.",
+            "layout.drivers.uninstallSuccessReboot": "S'han eliminat {0} disposició(ns) de teclat d'Apple. Reinicia Windows per esborrar les DLL bloquejades que estaven en ús.",
+            "layout.drivers.uninstallError": "No s'han pogut desinstal·lar les disposicions d'Apple (permís UAC cancel·lat o error d'accés).",
             "layout.drivers.installing": "Cercant i instal·lant les disposicions d'Apple…",
             "layout.drivers.success": "S'han instal·lat correctament {0} disposicions oficials d'Apple.",
             "layout.drivers.notFound": "No s'ha trobat BootCamp.msi ni els drivers de teclat (*A.dll) a la ruta seleccionada.",
@@ -126,15 +133,23 @@ enum L10n {
             "shortcuts.fnDriver.badgeUserMode": "Mode usuari",
             "shortcuts.fnDriver.active": "Driver oficial d'Apple actiu ({0}). La tecla Fn física controla F1/F2 (brillantor), F7–F12 i Supr en sincronització automàtica amb els teus ajustos.",
             "shortcuts.fnDriver.installed": "El driver WHQL de Boot Camp està instal·lat a Windows i s'activarà automàticament quan connectis un teclat Apple compatible.",
-            "shortcuts.fnDriver.userMode": "Funcionant 100 % en mode usuari (USB i Bluetooth a tots els models). Opcional a Windows x64: pots instal·lar els drivers WHQL de teclat des del teu paquet Boot Camp per habilitar la tecla Fn física en models compatibles.",
+            "shortcuts.fnDriver.userMode": "Funcionant 100 % en mode usuari (USB i Bluetooth a tots els models). Opcional a Windows x64: per activar la tecla Fn física als Magic Keyboard A1644 / A1843, tria una carpeta Boot Camp 6.x baixada a Windows amb Brigadier (brigadier.exe --model iMacPro1,1) o l'Assistent Boot Camp; els models Touch ID / USB-C (2021+) continuen en mode usuari.",
             "shortcuts.fnDriver.arm64Notice": "A Windows ARM64 s'utilitza el motor universal en mode usuari (els drivers de nucli Boot Camp d'Apple només existeixen per a x64). Activa «Utilitzar Option (⌥) dret com a tecla Fn» a dalt si necessites Fn.",
             "shortcuts.fnDriver.installing": "Verificant la signatura WHQL i instal·lant el driver oficial de teclat Boot Camp…",
             "shortcuts.fnDriver.success": "S'ha instal·lat i sincronitzat correctament el driver oficial de teclat Boot Camp ({0} paquet(s)).",
             "shortcuts.fnDriver.successReboot": "Driver oficial de teclat Boot Camp instal·lat ({0} paquet(s)). Reinicia Windows per activar la tecla Fn física si el teclat ja estava connectat.",
-            "shortcuts.fnDriver.notFound": "No s'han trobat paquets oficials de teclat Boot Camp (Keymagic2.inf o Keymagic64.inf) a la ruta seleccionada.",
+            "shortcuts.fnDriver.notFound": "No s'han trobat Keymagic2.inf ni Keymagic64.inf a la ruta seleccionada. Nota: el .zip antic de Boot Camp 5.1 d'Apple no inclou Keymagic2.inf (per a A1644 / A1843) — baixa Boot Camp 6.x amb Brigadier (brigadier.exe --model iMacPro1,1) i selecciona aquella carpeta.",
             "shortcuts.fnDriver.invalidSignature": "S'han rebutjat els fitxers del driver perquè la signatura del catàleg WHQL o el binari x64 no ha passat la verificació.",
             "shortcuts.fnDriver.unsupportedArch": "Els drivers de nucli Boot Camp d'Apple només són compatibles amb Windows x64 (no disponibles a ARM64).",
             "shortcuts.fnDriver.installError": "No s'ha pogut completar la instal·lació del driver Boot Camp (permís UAC cancel·lat o error de pnputil).",
+            "shortcuts.fnDriver.uninstall": "Desinstal·lar driver…",
+            "shortcuts.fnDriver.uninstallConfirmTitle": "Desinstal·lar el driver Fn de Boot Camp?",
+            "shortcuts.fnDriver.uninstallConfirmBody": "S'eliminaran del Driver Store de Windows els paquets de teclat Boot Camp d'Apple (KeyMagic2 / KeyMagic) i el Magic Keyboard tornarà al 100 % en mode usuari. Pot ser necessari reiniciar Windows si un teclat està utilitzant el driver ara mateix.",
+            "shortcuts.fnDriver.uninstalling": "Desinstal·lant el driver de teclat Boot Camp de Windows…",
+            "shortcuts.fnDriver.uninstallSuccess": "S'ha desinstal·lat el driver de teclat Boot Camp ({0} paquet(s)). Funcionant en mode usuari.",
+            "shortcuts.fnDriver.uninstallSuccessReboot": "Driver de teclat Boot Camp eliminat ({0} paquet(s)). Reinicia Windows per descarregar el driver de nucli actiu.",
+            "shortcuts.fnDriver.uninstallNotFound": "No s'ha trobat cap driver de nucli Boot Camp instal·lat per eliminar.",
+            "shortcuts.fnDriver.uninstallError": "No s'ha pogut desinstal·lar el driver de teclat Boot Camp (permís UAC cancel·lat o error de pnputil).",
             "guide.title": "Guia Mac ↔ Windows",
             "guide.subtitle": "Com passar el teclat d'un equip a un altre i mapa ràpid de símbols",
             "guide.toWindows.title": "Del Mac a Windows",
@@ -149,6 +164,7 @@ enum L10n {
             "guide.symbols.1": "Option (⌥) + 2 = @    •    Option (⌥) + 3 = #    •    Option (⌥) + E = €    •    Option (⌥) + 1 = |",
             "guide.symbols.2": "Option (⌥) + º = \\    •    Option (⌥) + ` = [    •    Option (⌥) + + = ]    •    Option (⌥) + ´ = {",
             "guide.symbols.3": "Option (⌥) + Ç = }    •    Option (⌥) + Ñ = ~    •    Majúscules + 3 = · (punt volat)",
+            "dialog.cancel": "Cancel·lar",
             "uninstall.title": "Desinstal·lar Magic Keyboard Suite",
             "uninstall.subtitle": "Mou l'app a la Paperera i n'esborra la configuració",
             "uninstall.button": "Desinstal·lar…",
@@ -242,6 +258,13 @@ enum L10n {
             "layout.drivers.badgeMissing": "Pendiente",
             "layout.drivers.selectFolder": "Elegir carpeta…",
             "layout.drivers.selectZip": "Elegir .zip…",
+            "layout.drivers.uninstall": "Desinstalar…",
+            "layout.drivers.uninstallConfirmTitle": "¿Desinstalar las disposiciones oficiales de Apple?",
+            "layout.drivers.uninstallConfirmBody": "Se eliminarán de Windows las 17 librerías de teclado Boot Camp de Apple (*A.dll) y sus claves del registro, volviendo a la disposición estándar. Podrás volver a instalarlas en cualquier momento desde un paquete Boot Camp.",
+            "layout.drivers.uninstalling": "Eliminando las disposiciones Boot Camp de Apple…",
+            "layout.drivers.uninstallSuccess": "Se han eliminado {0} disposición(es) de teclado de Apple.",
+            "layout.drivers.uninstallSuccessReboot": "Se han eliminado {0} disposición(es) de teclado de Apple. Reinicia Windows para borrar las DLL bloqueadas que estaban en uso.",
+            "layout.drivers.uninstallError": "No se pudieron desinstalar las disposiciones de Apple (permiso UAC cancelado o error de acceso).",
             "layout.drivers.installing": "Buscando e instalando las disposiciones de Apple…",
             "layout.drivers.success": "Se han instalado correctamente {0} disposiciones oficiales de Apple.",
             "layout.drivers.notFound": "No se ha encontrado BootCamp.msi ni los drivers de teclado (*A.dll) en la ruta seleccionada.",
@@ -283,15 +306,23 @@ enum L10n {
             "shortcuts.fnDriver.badgeUserMode": "Modo usuario",
             "shortcuts.fnDriver.active": "Driver oficial de Apple activo ({0}). La tecla Fn física controla F1/F2 (brillo), F7–F12 y Supr en sincronía automática con tus ajustes.",
             "shortcuts.fnDriver.installed": "El driver WHQL de Boot Camp está instalado en Windows y listo para usarse en cuanto conectes un modelo Apple compatible.",
-            "shortcuts.fnDriver.userMode": "Funcionando 100 % en modo usuario (USB y Bluetooth en todos los modelos). Opcional en Windows x64: puedes instalar los drivers WHQL de teclado desde tu paquete Boot Camp para habilitar la tecla Fn física en modelos compatibles.",
+            "shortcuts.fnDriver.userMode": "Funcionando 100 % en modo usuario (USB y Bluetooth en todos los modelos). Opcional en Windows x64: para habilitar la tecla Fn física en Magic Keyboard A1644 / A1843, elige una carpeta Boot Camp 6.x descargada en Windows con Brigadier (brigadier.exe --model iMacPro1,1) o el Asistente Boot Camp; los modelos Touch ID / USB-C (2021+) siguen en modo usuario.",
             "shortcuts.fnDriver.arm64Notice": "En Windows ARM64 se utiliza el modo usuario universal (los drivers de núcleo de Boot Camp de Apple solo existen para x64). Activa «Usar Option (⌥) derecho como tecla Fn» arriba si necesitas Fn.",
             "shortcuts.fnDriver.installing": "Verificando firma WHQL e instalando el driver oficial de teclado Boot Camp…",
             "shortcuts.fnDriver.success": "Se ha instalado y sincronizado correctamente el driver oficial de teclado Boot Camp ({0} paquete(s)).",
             "shortcuts.fnDriver.successReboot": "Driver oficial de teclado Boot Camp instalado ({0} paquete(s)). Reinicia Windows para activar la tecla Fn física si el teclado estaba conectado.",
-            "shortcuts.fnDriver.notFound": "No se encontraron paquetes oficiales de teclado Boot Camp (Keymagic2.inf o Keymagic64.inf) en la ruta seleccionada.",
+            "shortcuts.fnDriver.notFound": "No se encontraron Keymagic2.inf ni Keymagic64.inf en la ruta seleccionada. Nota: el .zip antiguo de Boot Camp 5.1 de Apple no incluye Keymagic2.inf (para A1644 / A1843) — descarga Boot Camp 6.x con Brigadier (brigadier.exe --model iMacPro1,1) y selecciona esa carpeta.",
             "shortcuts.fnDriver.invalidSignature": "Se rechazaron los archivos del driver porque el catálogo WHQL o binario x64 no pasó la verificación digital.",
             "shortcuts.fnDriver.unsupportedArch": "Los drivers de núcleo de Boot Camp de Apple solo son compatibles con Windows x64 (no disponibles en ARM64).",
             "shortcuts.fnDriver.installError": "No se pudo completar la instalación del driver Boot Camp (permisos UAC cancelados o error de pnputil).",
+            "shortcuts.fnDriver.uninstall": "Desinstalar driver…",
+            "shortcuts.fnDriver.uninstallConfirmTitle": "¿Desinstalar el driver Fn de Boot Camp?",
+            "shortcuts.fnDriver.uninstallConfirmBody": "Se eliminarán del Driver Store de Windows los paquetes de teclado Boot Camp de Apple (KeyMagic2 / KeyMagic) y el Magic Keyboard volverá al 100 % en modo usuario. Puede ser necesario reiniciar Windows si algún teclado está usando el driver ahora mismo.",
+            "shortcuts.fnDriver.uninstalling": "Desinstalando el driver de teclado Boot Camp de Windows…",
+            "shortcuts.fnDriver.uninstallSuccess": "Driver de teclado Boot Camp desinstalado ({0} paquete(s)). Funcionando en modo usuario.",
+            "shortcuts.fnDriver.uninstallSuccessReboot": "Driver de teclado Boot Camp eliminado ({0} paquete(s)). Reinicia Windows para descargar el driver de kernel activo.",
+            "shortcuts.fnDriver.uninstallNotFound": "No se encontró ningún driver de kernel Boot Camp instalado para eliminar.",
+            "shortcuts.fnDriver.uninstallError": "No se pudo desinstalar el driver de teclado Boot Camp (permisos UAC cancelados o error de pnputil).",
             "guide.title": "Guía Mac ↔ Windows",
             "guide.subtitle": "Cómo pasar el teclado de un equipo a otro y mapa rápido de símbolos",
             "guide.toWindows.title": "Del Mac a Windows",
@@ -306,6 +337,7 @@ enum L10n {
             "guide.symbols.1": "Option (⌥) + 2 = @    •    Option (⌥) + 3 = #    •    Option (⌥) + E = €    •    Option (⌥) + 1 = |",
             "guide.symbols.2": "Option (⌥) + º = \\    •    Option (⌥) + ` = [    •    Option (⌥) + + = ]    •    Option (⌥) + ´ = {",
             "guide.symbols.3": "Option (⌥) + Ç = }    •    Option (⌥) + Ñ = ~    •    Mayús + 3 = · (punt volat)",
+            "dialog.cancel": "Cancelar",
             "uninstall.title": "Desinstalar Magic Keyboard Suite",
             "uninstall.subtitle": "Mueve la app a la Papelera y borra sus ajustes",
             "uninstall.button": "Desinstalar…",
@@ -399,6 +431,13 @@ enum L10n {
             "layout.drivers.badgeMissing": "Missing",
             "layout.drivers.selectFolder": "Select folder…",
             "layout.drivers.selectZip": "Select .zip…",
+            "layout.drivers.uninstall": "Uninstall…",
+            "layout.drivers.uninstallConfirmTitle": "Uninstall official Apple keyboard layouts?",
+            "layout.drivers.uninstallConfirmBody": "This will remove Apple's 17 Boot Camp keyboard layout files (*A.dll) and registry entries from Windows and switch active inputs back to the standard layout. You can reinstall them anytime from a Boot Camp package.",
+            "layout.drivers.uninstalling": "Removing Apple Boot Camp keyboard layouts…",
+            "layout.drivers.uninstallSuccess": "Removed {0} Apple keyboard layout(s).",
+            "layout.drivers.uninstallSuccessReboot": "Removed {0} Apple keyboard layout(s). Restart Windows to delete locked DLL files that were in use.",
+            "layout.drivers.uninstallError": "Could not uninstall Apple keyboard layouts (UAC cancelled or access denied).",
             "layout.drivers.installing": "Finding and installing Apple keyboard layouts…",
             "layout.drivers.success": "Successfully installed {0} official Apple keyboard layouts.",
             "layout.drivers.notFound": "Could not find BootCamp.msi or keyboard driver files (*A.dll) in the selected location.",
@@ -440,15 +479,23 @@ enum L10n {
             "shortcuts.fnDriver.badgeUserMode": "User mode",
             "shortcuts.fnDriver.active": "Official Apple driver active ({0}). Physical Fn key handles F1/F2 brightness, F7–F12 media keys and Delete in automatic sync with your settings.",
             "shortcuts.fnDriver.installed": "Boot Camp WHQL keyboard driver is installed in Windows and will activate automatically when a supported Apple keyboard connects.",
-            "shortcuts.fnDriver.userMode": "Running 100% in user mode (USB & Bluetooth on all models). Optional on Windows x64: install the WHQL keyboard drivers from your Boot Camp package to enable physical Fn on supported models.",
+            "shortcuts.fnDriver.userMode": "Running 100% in user mode (USB & Bluetooth on all models). Optional on Windows x64: for physical Fn on Magic Keyboard A1644 / A1843, select a Boot Camp 6.x folder downloaded on Windows via Brigadier (brigadier.exe --model iMacPro1,1) or Boot Camp Assistant; 2021+ Touch ID / USB-C keyboards keep running in user mode.",
             "shortcuts.fnDriver.arm64Notice": "Windows ARM64 uses the universal user-mode engine (Apple Boot Camp kernel drivers are x64-only). Enable “Use Right Option (⌥) as Fn key” above if you need an Fn key.",
             "shortcuts.fnDriver.installing": "Verifying WHQL signature and installing the official Boot Camp keyboard driver…",
             "shortcuts.fnDriver.success": "Successfully installed and synchronized the official Boot Camp keyboard driver ({0} package(s)).",
             "shortcuts.fnDriver.successReboot": "Official Boot Camp keyboard driver installed ({0} package(s)). Restart Windows to activate physical Fn if your keyboard was already connected.",
-            "shortcuts.fnDriver.notFound": "Could not find official Boot Camp keyboard driver packages (Keymagic2.inf or Keymagic64.inf) in the selected location.",
+            "shortcuts.fnDriver.notFound": "Could not find Keymagic2.inf or Keymagic64.inf in the selected path. Note: Apple's older Boot Camp 5.1 .zip lacks Keymagic2.inf (for A1644 / A1843) — download Boot Camp 6.x with Brigadier (brigadier.exe --model iMacPro1,1) and pick that folder.",
             "shortcuts.fnDriver.invalidSignature": "Driver files were rejected because their WHQL catalog signature or x64 binary check failed.",
             "shortcuts.fnDriver.unsupportedArch": "Apple Boot Camp kernel drivers only support Windows x64 (not available on ARM64).",
             "shortcuts.fnDriver.installError": "Could not complete the Boot Camp driver installation (UAC cancelled or pnputil error).",
+            "shortcuts.fnDriver.uninstall": "Uninstall driver…",
+            "shortcuts.fnDriver.uninstallConfirmTitle": "Uninstall Boot Camp Fn keyboard driver?",
+            "shortcuts.fnDriver.uninstallConfirmBody": "This removes Apple's Boot Camp keyboard driver packages (KeyMagic2 / KeyMagic) from Windows Driver Store and returns Magic Keyboard to 100% user mode. A Windows restart may be required if a keyboard is currently using the driver.",
+            "shortcuts.fnDriver.uninstalling": "Uninstalling Boot Camp keyboard driver from Windows…",
+            "shortcuts.fnDriver.uninstallSuccess": "Boot Camp keyboard driver uninstalled ({0} package(s)). Running in user mode.",
+            "shortcuts.fnDriver.uninstallSuccessReboot": "Boot Camp keyboard driver removed ({0} package(s)). Restart Windows to unload the active kernel driver.",
+            "shortcuts.fnDriver.uninstallNotFound": "No installed Boot Camp kernel keyboard driver was found to remove.",
+            "shortcuts.fnDriver.uninstallError": "Could not uninstall the Boot Camp keyboard driver (UAC cancelled or pnputil error).",
             "guide.title": "Mac ↔ Windows guide",
             "guide.subtitle": "How to move the keyboard between computers, plus a quick symbol map",
             "guide.toWindows.title": "From Mac to Windows",
@@ -463,6 +510,7 @@ enum L10n {
             "guide.symbols.1": "Option (⌥) + 2 = @    •    Option (⌥) + 3 = #    •    Option (⌥) + E = €    •    Option (⌥) + 1 = |",
             "guide.symbols.2": "Option (⌥) + º = \\    •    Option (⌥) + ` = [    •    Option (⌥) + + = ]    •    Option (⌥) + ´ = {",
             "guide.symbols.3": "Option (⌥) + Ç = }    •    Option (⌥) + Ñ = ~    •    Shift + 3 = · (Catalan middle dot)",
+            "dialog.cancel": "Cancel",
             "uninstall.title": "Uninstall Magic Keyboard Suite",
             "uninstall.subtitle": "Moves the app to the Trash and deletes its settings",
             "uninstall.button": "Uninstall…",
@@ -563,6 +611,13 @@ enum L10n {
     static var layoutDriversBadgeMissing: String { t("layout.drivers.badgeMissing") }
     static var layoutDriversSelectFolder: String { t("layout.drivers.selectFolder") }
     static var layoutDriversSelectZip: String { t("layout.drivers.selectZip") }
+    static var layoutDriversUninstall: String { t("layout.drivers.uninstall") }
+    static var layoutDriversUninstallConfirmTitle: String { t("layout.drivers.uninstallConfirmTitle") }
+    static var layoutDriversUninstallConfirmBody: String { t("layout.drivers.uninstallConfirmBody") }
+    static var layoutDriversUninstalling: String { t("layout.drivers.uninstalling") }
+    static func layoutDriversUninstallSuccess(_ a0: CVarArg) -> String { t("layout.drivers.uninstallSuccess", a0) }
+    static func layoutDriversUninstallSuccessReboot(_ a0: CVarArg) -> String { t("layout.drivers.uninstallSuccessReboot", a0) }
+    static var layoutDriversUninstallError: String { t("layout.drivers.uninstallError") }
     static var layoutDriversInstalling: String { t("layout.drivers.installing") }
     static func layoutDriversSuccess(_ a0: CVarArg) -> String { t("layout.drivers.success", a0) }
     static var layoutDriversNotFound: String { t("layout.drivers.notFound") }
@@ -613,6 +668,14 @@ enum L10n {
     static var shortcutsFnDriverInvalidSignature: String { t("shortcuts.fnDriver.invalidSignature") }
     static var shortcutsFnDriverUnsupportedArch: String { t("shortcuts.fnDriver.unsupportedArch") }
     static var shortcutsFnDriverInstallError: String { t("shortcuts.fnDriver.installError") }
+    static var shortcutsFnDriverUninstall: String { t("shortcuts.fnDriver.uninstall") }
+    static var shortcutsFnDriverUninstallConfirmTitle: String { t("shortcuts.fnDriver.uninstallConfirmTitle") }
+    static var shortcutsFnDriverUninstallConfirmBody: String { t("shortcuts.fnDriver.uninstallConfirmBody") }
+    static var shortcutsFnDriverUninstalling: String { t("shortcuts.fnDriver.uninstalling") }
+    static func shortcutsFnDriverUninstallSuccess(_ a0: CVarArg) -> String { t("shortcuts.fnDriver.uninstallSuccess", a0) }
+    static func shortcutsFnDriverUninstallSuccessReboot(_ a0: CVarArg) -> String { t("shortcuts.fnDriver.uninstallSuccessReboot", a0) }
+    static var shortcutsFnDriverUninstallNotFound: String { t("shortcuts.fnDriver.uninstallNotFound") }
+    static var shortcutsFnDriverUninstallError: String { t("shortcuts.fnDriver.uninstallError") }
     static var guideTitle: String { t("guide.title") }
     static var guideSubtitle: String { t("guide.subtitle") }
     static var guideToWindowsTitle: String { t("guide.toWindows.title") }
@@ -627,6 +690,7 @@ enum L10n {
     static var guideSymbols1: String { t("guide.symbols.1") }
     static var guideSymbols2: String { t("guide.symbols.2") }
     static var guideSymbols3: String { t("guide.symbols.3") }
+    static var dialogCancel: String { t("dialog.cancel") }
     static var uninstallTitle: String { t("uninstall.title") }
     static var uninstallSubtitle: String { t("uninstall.subtitle") }
     static var uninstallButton: String { t("uninstall.button") }

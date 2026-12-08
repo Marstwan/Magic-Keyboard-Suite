@@ -13,7 +13,7 @@
   <strong>Català</strong> •
   <a href="README.es.md">Español</a> •
   <a href="CONTRIBUTING.md">Contributing</a> •
-  <a href="SECURITY.md">Security</a> •
+  <a href="SECURITY.ca.md">Security</a> •
   <a href="LICENSE">GPLv3</a>
 </p>
 
@@ -69,19 +69,24 @@ A Windows, un agent lleuger en segon pla (`WH_KEYBOARD_LL` + `RawInput`) aplica 
 ### Limitacions conegudes a Windows
 
 - **Tecla `Fn` física:** Windows bloqueja la tecla `Fn` física del Magic Keyboard en mode usuari pur sense un controlador de nucli (kernel):
-  - **100 % en mode usuari (USB i Bluetooth, x64 i ARM64):** Tot funciona de sèrie sense drivers de nucli. Activa **Usar `Option (⌥)` dret com a tecla `Fn`** a *Dreceres i multimèdia* per utilitzar `Fn` (`Supr`, navegació i `F1–F12`) mantenint els símbols de tercer nivell a `Option` esquerra.
-  - **Coexistència amb drivers de teclat Boot Camp (Windows x64, opcional):** Si els drivers oficials WHQL d'Apple (`KeyMagic2` / `KeyMagic`) estan actius o els instal·les a x64 des del teu paquet Boot Camp a *Dreceres i multimèdia*, l'agent s'hi sincronitza automàticament sense privilegis d'Administrador (`OSXFnBehavior` + brillantor HID nadiua a `F1`/`F2`, mantenint `F3–F5` en mode usuari) i evita col·lisions.
+  - **100 % en mode usuari (USB i Bluetooth, x64 i ARM64):** Tot funciona de sèrie sense drivers de nucli (inclosos els models Touch ID / USB-C 2021+ i Windows ARM64). Activa **Usar `Option (⌥)` dret com a tecla `Fn`** a *Dreceres i multimèdia* per utilitzar `Fn` (`Supr`, navegació i `F1–F12`) mantenint els símbols de tercer nivell a `Option` esquerra.
+  - **Coexistència amb drivers de teclat Boot Camp (Windows x64, opcional):** Als Magic Keyboard 2 (`A1644`), teclat amb teclat numèric / iMac Pro (`A1843`) i models anteriors al 2015, pots instal·lar opcionalment els controladors WHQL oficials d'Apple (`KeyMagic2` / `KeyMagic`) a *Dreceres i multimèdia*. L'agent s'hi sincronitza automàticament sense privilegis d'Administrador (`OSXFnBehavior` + brillantor HID nadiua a `F1`/`F2`, mantenint `F3–F5` en mode usuari) i evita col·lisions.
 - **Finestres d'Administrador (UIPI):** Quan l'agent s'executa sense privilegis d'Administrador i una finestra elevada està en primer pla, Windows bloqueja `SendInput` per UIPI. En aquest cas, l'agent deixa passar les tecles físiques de manera transparent per no bloquejar l'escriptura.
 
 ---
 
-## Disposicions oficials d'Apple a Windows (drivers de Boot Camp)
+## Disposicions oficials d'Apple i tecla `Fn` física a Windows (Boot Camp)
 
-A **macOS** les 17 disposicions ja venen integrades de sèrie. A **Windows**, el canvi per Bluetooth, les dreceres `⌘` i l'intercanvi ISO funcionen des del primer segon amb la disposició estàndard del sistema com a suport. Per tenir **exactament el 100 % de la serigrafia oficial d'Apple** (com ara el punt volat `·` a `Majúscules + 3` i tots els símbols exactes d'`Option`), cal importar les llibreries oficials de **Boot Camp** (no es redistribueixen al repositori per ser programari propietari d'Apple):
+A **macOS** les 17 disposicions ja venen integrades de sèrie. A **Windows**, el canvi per Bluetooth, les dreceres `⌘` i l'intercanvi ISO funcionen des del primer segon amb la disposició estàndard del sistema com a suport. Per tenir **exactament el 100 % de la serigrafia oficial d'Apple** (com ara el punt volat `·` a `Majúscules + 3` i tots els símbols exactes d'`Option`) o activar la **tecla `Fn` física a x64 (`A1644` / `A1843`)**, importa els paquets oficials de **Boot Camp** (no es redistribueixen al repositori per ser programari propietari d'Apple):
 
-1. Baixa el paquet `.zip` oficial de **Boot Camp Support Software** directament des del Suport d'Apple: **[support.apple.com/106378](https://support.apple.com/106378)** *(alternativament, pots obtenir la carpeta amb l'Assistent Boot Camp en un Mac Intel o amb [Brigadier](https://github.com/timsutton/brigadier))*.
-2. **Important:** **No descomprimeixis ni executis el `setup.exe` de Boot Camp** en un PC normal amb Windows (aquell instal·lador complet és exclusiu per a ordinadors Mac).
-3. Obre **Magic Keyboard Suite** a Windows (a la benvinguda inicial o a la pestanya *Disposició i idioma*), prem **«Triar .zip…»** (o **«Triar carpeta…»** si ja l'has descomprimit) i selecciona el paquet: l'aplicació n'extraurà només les 17 llibreries de teclat (`*A.dll`), en comprovarà la signatura digital Authenticode oficial d'Apple/Microsoft i les instal·larà en segons.
+- **17 disposicions oficials d'Apple (i `Keymagic64.inf` per a models anteriors al 2015):** Baixa el paquet `.zip` oficial de **Boot Camp Support Software 5.1** directament des del Suport d'Apple: **[support.apple.com/106378](https://support.apple.com/106378)**.
+- **Tecla `Fn` física per a Magic Keyboard 2 (`A1644`) i Numeric Keypad / iMac Pro (`A1843`) (`Keymagic2.inf`, Boot Camp 6.x):** El `.zip` 5.1 antic d'Apple no inclou `Keymagic2.inf`. Obtén un paquet Boot Camp 6.x des de l'**Assistent Boot Camp** en un Mac Intel o directament des dels servidors oficials d'actualitzacions d'Apple a Windows amb **[Brigadier](https://github.com/timsutton/brigadier)**:
+  ```powershell
+  brigadier.exe --model iMacPro1,1
+  ```
+  Després selecciona la carpeta descarregada a *Dreceres i multimèdia* (per al driver WHQL de `Fn`) i/o a *Disposició i idioma* (per a les 17 disposicions). Els teclats Touch ID i USB-C (2021+) i Windows ARM64 funcionen al 100 % en mode usuari sense controladors de nucli.
+- **Important:** **No executis el `setup.exe` de Boot Camp** en un PC normal amb Windows (aquell instal·lador complet és exclusiu per a ordinadors Mac). Obre **Magic Keyboard Suite** i prem **«Triar .zip…»** o **«Triar carpeta…»**; l'aplicació extraurà i verificarà només els fitxers de teclat signats per Apple/Microsoft.
+- **Desinstal·lació neta:** Tant les 17 disposicions d'Apple (*Disposició i idioma*) com el controlador de nucli `Fn` opcional de Boot Camp (*Dreceres i multimèdia*) es poden **desinstal·lar netament en qualsevol moment** des de la mateixa aplicació.
 
 <details>
 <summary>Disposicions de teclat Apple compatibles (17)</summary>

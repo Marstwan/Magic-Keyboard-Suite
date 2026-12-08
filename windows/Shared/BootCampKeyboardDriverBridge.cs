@@ -277,6 +277,90 @@ namespace MagicKeyboardSuite.Shared
             return isWindows && osArchitecture == Architecture.X64;
         }
 
+        private static readonly Regex KernelDriverStorePackageRegex = new Regex(
+            @"^(keymagic2|keymagic64)\.inf_",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex KeyMagic2CatalogRegex = new Regex(
+            @"^\s*CatalogFile(?:\.NTamd64)?\s*=\s*Keymagic2\.cat\s*(?:;[^\r\n]*)?\r?$",
+            RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+
+        private static readonly Regex KeyMagic64CatalogRegex = new Regex(
+            @"^\s*CatalogFile(?:\.NTamd64)?\s*=\s*Keymagic64\.cat\s*(?:;[^\r\n]*)?\r?$",
+            RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+
+        public static string GetStandardFallbackKlid(string? preferredKlid)
+        {
+            if (preferredKlid != null && preferredKlid.Length == 8 && (preferredKlid[0] == 'a' || preferredKlid[0] == 'A'))
+            {
+                return "0" + preferredKlid.Substring(1).ToLowerInvariant();
+            }
+            return "00000409";
+        }
+
+        public static IReadOnlyList<string> ComputeRemainingPreloadKlids(IEnumerable<string>? existingKlids, string? preferredKlid)
+        {
+            var appleKlids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (AppleLayoutDefinition layout in AppleLayoutDefinition.All)
+            {
+                appleKlids.Add(layout.Klid);
+            }
+
+            var remaining = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (existingKlids != null)
+            {
+                foreach (string? rawKlid in existingKlids)
+                {
+                    string klid = (rawKlid ?? "").Trim();
+                    if (klid.Length == 0 || appleKlids.Contains(klid))
+                    {
+                        continue;
+                    }
+                    if (seen.Add(klid))
+                    {
+                        remaining.Add(klid);
+                    }
+                }
+            }
+
+            if (remaining.Count == 0)
+            {
+                remaining.Add(GetStandardFallbackKlid(preferredKlid));
+            }
+
+            return remaining;
+        }
+
+        public static bool IsAppleBootCampKernelDriverStorePackage(string? packageFolderName)
+        {
+            if (string.IsNullOrWhiteSpace(packageFolderName))
+            {
+                return false;
+            }
+            return KernelDriverStorePackageRegex.IsMatch(packageFolderName!.Trim());
+        }
+
+        public static bool IsAppleBootCampKernelInfContent(string? infText)
+        {
+            if (string.IsNullOrWhiteSpace(infText))
+            {
+                return false;
+            }
+            string text = infText!;
+            if (text.IndexOf("Apple Inc.", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return false;
+            }
+
+            bool isKeyMagic2 = KeyMagic2CatalogRegex.IsMatch(text) &&
+                               text.IndexOf("Keymagic2.sys", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isKeyMagic64 = KeyMagic64CatalogRegex.IsMatch(text) &&
+                                text.IndexOf("Keymagic.sys", StringComparison.OrdinalIgnoreCase) >= 0;
+            return isKeyMagic2 || isKeyMagic64;
+        }
+
         public static BootCampDriverStatus ProbeActiveDrivers()
         {
             if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
