@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using MagicKeyboardSuite.Shared;
 using Microsoft.Win32;
@@ -23,12 +24,70 @@ namespace MagicKeyboardSuite.WinUI3.Services
 
     public sealed record BootCampImportResult(BootCampImportStatus Status, int InstalledCount);
 
+    public enum BootCampKernelInstallStatus
+    {
+        Success = 0,
+        NotFound = 1,
+        InvalidSignature = 2,
+        UnsupportedArchitecture = 3,
+        InstallFailed = 4
+    }
+
+    public sealed record BootCampKernelInstallResult(
+        BootCampKernelInstallStatus Status,
+        int InstalledPackagesCount,
+        bool RebootRequired = false);
+
+    public sealed record BootCampKernelDriverSummary(
+        bool IsSupportedArchitecture,
+        bool IsInstalledInWindows,
+        BootCampDriverStatus ActiveStatus);
+
     public sealed class BootCampDriverService
     {
         private const long MaxArchiveEntryBytes = 512L * 1024L * 1024L;
         private const int MaxEmbeddedCabBytes = 256 * 1024 * 1024;
         private const long MaxLayoutDllBytes = 16L * 1024L * 1024L;
         private const long MinLayoutDllBytes = 2048L;
+        private const long MinKernelInfBytes = 64L;
+        private const long MaxKernelInfBytes = 1024L * 1024L;
+        private const long MinKernelCatalogBytes = 512L;
+        private const long MaxKernelCatalogBytes = 2L * 1024L * 1024L;
+        private const long MinKernelSysBytes = 4096L;
+        private const long MaxKernelSysBytes = 8L * 1024L * 1024L;
+        private const ushort ImageFileMachineAmd64 = 0x8664;
+
+        private sealed record KernelDriverPackageSpec(
+            string PackageKey,
+            string InfName,
+            string CatName,
+            string SysName);
+
+        private sealed record StagedKernelFile(
+            string FileName,
+            string StagedPath,
+            string ExpectedSha256);
+
+        private sealed record VerifiedKernelPackage(
+            KernelDriverPackageSpec Spec,
+            string InfFileName,
+            string CatFileName,
+            IReadOnlyList<StagedKernelFile> Files);
+
+        private static readonly KernelDriverPackageSpec[] KernelDriverPackages =
+        {
+            new KernelDriverPackageSpec("AppleKeyboardMagic2", "Keymagic2.inf", "Keymagic2.cat", "Keymagic2.sys"),
+            new KernelDriverPackageSpec("AppleKeyboard", "Keymagic64.inf", "Keymagic64.cat", "Keymagic.sys")
+        };
+
+        private static readonly HashSet<string> KnownKernelPackageDllNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "BelgiumA.dll", "BritishA.dll", "CanadaA.dll", "ChinaSA.dll", "ChinaTA.dll",
+            "CzechA.dll", "DanishA.dll", "DutchA.dll", "FinnishA.dll", "FrenchA.dll",
+            "GermanA.dll", "HungaryA.dll", "IntlEngA.dll", "ItalianA.dll", "NorwayA.dll",
+            "PolishA.dll", "PortuguA.dll", "RussianA.dll", "SpanishA.dll", "SwedishA.dll",
+            "SwissA.dll", "TurkeyA.dll", "TurkeyQA.dll", "USA.dll"
+        };
 
         private static readonly HashSet<string> KnownDllNames = new(
             AppleLayoutDefinition.All.Select(d => d.DllName),
@@ -79,6 +138,30 @@ namespace MagicKeyboardSuite.WinUI3.Services
 
                 using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\a000040a", false);
                 return key != null;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public BootCampKernelDriverSummary GetKernelDriverStatus()
+        {
+            bool supported = BootCampKeyboardDriverBridge.IsBootCampKernelInstallSupportedOnCurrentOs();
+            BootCampDriverStatus active = BootCampKeyboardDriverBridge.ProbeActiveDrivers();
+            bool installed = active.IsAnyActive || AreKernelDriverServicesRegistered();
+            return new BootCampKernelDriverSummary(supported, installed, active);
+        }
+
+        private static bool AreKernelDriverServicesRegistered()
+        {
+            try
+            {
+                using var km2 = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\KeyMagic2", false);
+                if (km2 != null) return true;
+
+                using var km1 = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\KeyMagic", false);
+                return km1 != null;
             }
             catch
             {
@@ -471,6 +554,417 @@ namespace MagicKeyboardSuite.WinUI3.Services
                 return new BootCampImportResult(BootCampImportStatus.Success, verifiedDrivers.Count);
             }
             return new BootCampImportResult(BootCampImportStatus.NotFound, 0);
+        }
+
+        public Task<BootCampKernelInstallResult> ImportKernelDriversFromFolderAsync(string rootFolder)
+        {
+            return Task.Run(() =>
+            {
+                if (!BootCampKeyboardDriverBridge.IsBootCampKernelInstallSupportedOnCurrentOs())
+                {
+                    return new BootCampKernelInstallResult(BootCampKernelInstallStatus.UnsupportedArchitecture, 0);
+                }
+
+                string runId = Guid.NewGuid().ToString("N");
+                string tempDir = Path.Combine(Path.GetTempPath(), "MKS_BootCamp_KDrv_" + runId);
+                Directory.CreateDirectory(tempDir);
+                try
+                {
+                    return StageVerifyAndInstallKernelDrivers(rootFolder, tempDir, runId);
+                }
+                finally
+                {
+                    try { Directory.Delete(tempDir, true); } catch { }
+                }
+            });
+        }
+
+        public Task<BootCampKernelInstallResult> ImportKernelDriversFromZipAsync(string zipFilePath)
+        {
+            return Task.Run(() =>
+            {
+                if (!BootCampKeyboardDriverBridge.IsBootCampKernelInstallSupportedOnCurrentOs())
+                {
+                    return new BootCampKernelInstallResult(BootCampKernelInstallStatus.UnsupportedArchitecture, 0);
+                }
+
+                string runId = Guid.NewGuid().ToString("N");
+                string tempDir = Path.Combine(Path.GetTempPath(), "MKS_BootCamp_KDrv_" + runId);
+                string zipExtractDir = Path.Combine(tempDir, "from_zip");
+                Directory.CreateDirectory(zipExtractDir);
+                try
+                {
+                    try
+                    {
+                        using var archive = ZipFile.OpenRead(zipFilePath);
+                        var entriesByFolder = new Dictionary<string, Dictionary<string, ZipArchiveEntry>>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var entry in archive.Entries)
+                        {
+                            if (string.IsNullOrEmpty(entry.Name)) continue;
+                            if (entry.Length <= 0 || entry.Length > MaxArchiveEntryBytes) continue;
+
+                            string normalizedFullName = entry.FullName.Replace('\\', '/');
+                            int lastSlash = normalizedFullName.LastIndexOf('/');
+                            string folderKey = lastSlash >= 0 ? normalizedFullName.Substring(0, lastSlash) : "";
+                            string fileName = Path.GetFileName(entry.Name);
+
+                            if (!entriesByFolder.TryGetValue(folderKey, out var folderEntries))
+                            {
+                                folderEntries = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+                                entriesByFolder[folderKey] = folderEntries;
+                            }
+                            if (!folderEntries.ContainsKey(fileName))
+                            {
+                                folderEntries[fileName] = entry;
+                            }
+                        }
+
+                        foreach (KernelDriverPackageSpec spec in KernelDriverPackages)
+                        {
+                            Dictionary<string, ZipArchiveEntry>? matchingFolder = entriesByFolder.Values.FirstOrDefault(map =>
+                                map.ContainsKey(spec.InfName) &&
+                                map.ContainsKey(spec.CatName) &&
+                                map.ContainsKey(spec.SysName));
+
+                            if (matchingFolder == null) continue;
+
+                            string pkgDir = Path.Combine(zipExtractDir, spec.PackageKey);
+                            Directory.CreateDirectory(pkgDir);
+                            string fullPkgDir = Path.GetFullPath(pkgDir) + Path.DirectorySeparatorChar;
+
+                            foreach (var kv in matchingFolder)
+                            {
+                                string safeName = Path.GetFileName(kv.Key);
+                                bool isCore =
+                                    string.Equals(safeName, spec.InfName, StringComparison.OrdinalIgnoreCase) ||
+                                    string.Equals(safeName, spec.CatName, StringComparison.OrdinalIgnoreCase) ||
+                                    string.Equals(safeName, spec.SysName, StringComparison.OrdinalIgnoreCase);
+                                if (!isCore && !KnownKernelPackageDllNames.Contains(safeName))
+                                {
+                                    continue;
+                                }
+
+                                string destPath = Path.GetFullPath(Path.Combine(pkgDir, safeName));
+                                if (!destPath.StartsWith(fullPkgDir, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    continue;
+                                }
+                                kv.Value.ExtractToFile(destPath, overwrite: true);
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        return new BootCampKernelInstallResult(BootCampKernelInstallStatus.NotFound, 0);
+                    }
+
+                    return StageVerifyAndInstallKernelDrivers(zipExtractDir, tempDir, runId);
+                }
+                finally
+                {
+                    try { Directory.Delete(tempDir, true); } catch { }
+                }
+            });
+        }
+
+        private static BootCampKernelInstallResult StageVerifyAndInstallKernelDrivers(string searchRoot, string tempDir, string runId)
+        {
+            var filesByDir = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (string file in EnumerateFilesSafe(searchRoot))
+            {
+                string? dir = Path.GetDirectoryName(file);
+                if (string.IsNullOrEmpty(dir)) continue;
+
+                if (!filesByDir.TryGetValue(dir, out var dirMap))
+                {
+                    dirMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    filesByDir[dir] = dirMap;
+                }
+                string name = Path.GetFileName(file);
+                if (!dirMap.ContainsKey(name))
+                {
+                    dirMap[name] = file;
+                }
+            }
+
+            string stageRoot = Path.Combine(tempDir, "stage_kdrv");
+            Directory.CreateDirectory(stageRoot);
+
+            var verifiedPackages = new List<VerifiedKernelPackage>();
+            foreach (KernelDriverPackageSpec spec in KernelDriverPackages)
+            {
+                Dictionary<string, string>? matchingDir = filesByDir.Values.FirstOrDefault(map =>
+                    map.ContainsKey(spec.InfName) &&
+                    map.ContainsKey(spec.CatName) &&
+                    map.ContainsKey(spec.SysName));
+
+                if (matchingDir == null) continue;
+
+                string pkgStageDir = Path.Combine(stageRoot, spec.PackageKey);
+                Directory.CreateDirectory(pkgStageDir);
+
+                string stagedInf = Path.Combine(pkgStageDir, spec.InfName);
+                string stagedCat = Path.Combine(pkgStageDir, spec.CatName);
+                string stagedSys = Path.Combine(pkgStageDir, spec.SysName);
+
+                File.Copy(matchingDir[spec.InfName], stagedInf, overwrite: true);
+                File.Copy(matchingDir[spec.CatName], stagedCat, overwrite: true);
+                File.Copy(matchingDir[spec.SysName], stagedSys, overwrite: true);
+
+                if (!VerifyExpectedInf(stagedInf, spec.CatName, spec.SysName) ||
+                    !VerifyTrustedWhqlCatalog(stagedCat) ||
+                    !VerifyX64PeBinary(stagedSys))
+                {
+                    return new BootCampKernelInstallResult(BootCampKernelInstallStatus.InvalidSignature, 0);
+                }
+
+                var stagedFiles = new List<StagedKernelFile>
+                {
+                    new StagedKernelFile(spec.InfName, stagedInf, ComputeSha256Hex(stagedInf)),
+                    new StagedKernelFile(spec.CatName, stagedCat, ComputeSha256Hex(stagedCat)),
+                    new StagedKernelFile(spec.SysName, stagedSys, ComputeSha256Hex(stagedSys))
+                };
+
+                foreach (string dllName in KnownKernelPackageDllNames)
+                {
+                    if (matchingDir.TryGetValue(dllName, out string? srcDll) && File.Exists(srcDll))
+                    {
+                        string stagedDll = Path.Combine(pkgStageDir, dllName);
+                        File.Copy(srcDll, stagedDll, overwrite: true);
+                        if (!VerifyTrustedLayoutDll(stagedDll, out string dllSha256))
+                        {
+                            return new BootCampKernelInstallResult(BootCampKernelInstallStatus.InvalidSignature, 0);
+                        }
+                        stagedFiles.Add(new StagedKernelFile(dllName, stagedDll, dllSha256));
+                    }
+                }
+
+                verifiedPackages.Add(new VerifiedKernelPackage(spec, spec.InfName, spec.CatName, stagedFiles));
+            }
+
+            if (verifiedPackages.Count == 0)
+            {
+                return new BootCampKernelInstallResult(BootCampKernelInstallStatus.NotFound, 0);
+            }
+
+            return InstallKernelDriversElevated(verifiedPackages, tempDir, runId);
+        }
+
+        private static bool VerifyExpectedInf(string infPath, string expectedCatName, string expectedSysName)
+        {
+            try
+            {
+                var info = new FileInfo(infPath);
+                if (!info.Exists || info.Length < MinKernelInfBytes || info.Length > MaxKernelInfBytes)
+                {
+                    return false;
+                }
+
+                byte[] bytes = File.ReadAllBytes(infPath);
+                string infText;
+                if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+                {
+                    infText = Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+                }
+                else if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+                {
+                    infText = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+                }
+                else
+                {
+                    int sampleLen = Math.Min(bytes.Length, 200);
+                    int oddPairs = 0;
+                    int nulAtOdd = 0;
+                    for (int i = 1; i < sampleLen; i += 2)
+                    {
+                        oddPairs++;
+                        if (bytes[i] == 0) nulAtOdd++;
+                    }
+                    infText = (oddPairs > 4 && nulAtOdd * 4 >= oddPairs)
+                        ? Encoding.Unicode.GetString(bytes)
+                        : Encoding.UTF8.GetString(bytes);
+                }
+
+                bool hasCatalog = Regex.IsMatch(
+                    infText,
+                    $@"^\s*CatalogFile(?:\.NTamd64)?\s*=\s*{Regex.Escape(expectedCatName)}\s*(?:;[^\r\n]*)?\r?$",
+                    RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                bool hasSys = infText.IndexOf(expectedSysName, StringComparison.OrdinalIgnoreCase) >= 0;
+                bool hasApple = infText.IndexOf("Apple Inc.", StringComparison.OrdinalIgnoreCase) >= 0;
+                return hasCatalog && hasSys && hasApple;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool VerifyTrustedWhqlCatalog(string catPath)
+        {
+            try
+            {
+                var info = new FileInfo(catPath);
+                if (!info.Exists || info.Length < MinKernelCatalogBytes || info.Length > MaxKernelCatalogBytes)
+                {
+                    return false;
+                }
+
+                if (!VerifyWinTrustSignature(catPath))
+                {
+                    return false;
+                }
+
+                using X509Certificate rawCert = X509Certificate.CreateFromSignedFile(catPath);
+                using var cert2 = new X509Certificate2(rawCert);
+                string subject = cert2.Subject ?? "";
+                bool isWhql =
+                    subject.IndexOf("Microsoft Windows Hardware Compatibility Publisher", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    subject.IndexOf("Microsoft Corporation", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isApple = subject.IndexOf("Apple Inc.", StringComparison.OrdinalIgnoreCase) >= 0;
+                return isWhql || isApple;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool VerifyX64PeBinary(string sysPath)
+        {
+            try
+            {
+                var info = new FileInfo(sysPath);
+                if (!info.Exists || info.Length < MinKernelSysBytes || info.Length > MaxKernelSysBytes)
+                {
+                    return false;
+                }
+
+                using var fs = new FileStream(sysPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using var reader = new BinaryReader(fs);
+                if (reader.ReadUInt16() != 0x5A4D) return false;
+
+                fs.Position = 0x3C;
+                uint peOffset = reader.ReadUInt32();
+                if (peOffset < 0x40 || peOffset > info.Length - 24) return false;
+
+                fs.Position = peOffset;
+                uint peSig = reader.ReadUInt32();
+                ushort machine = reader.ReadUInt16();
+                return peSig == 0x00004550u && machine == ImageFileMachineAmd64;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static string ComputeSha256Hex(string filePath)
+        {
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var sha = SHA256.Create();
+            return Convert.ToHexString(sha.ComputeHash(fs));
+        }
+
+        private static BootCampKernelInstallResult InstallKernelDriversElevated(
+            IReadOnlyList<VerifiedKernelPackage> packages,
+            string tempDir,
+            string runId)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("$ErrorActionPreference = 'Stop'");
+            sb.AppendLine($"$secDir = Join-Path $env:SystemRoot 'Temp\\MKS_KDrv_{runId}'");
+            sb.AppendLine("$pnputil = Join-Path $env:SystemRoot 'System32\\pnputil.exe'");
+            sb.AppendLine("New-Item -ItemType Directory -Path $secDir -Force | Out-Null");
+            sb.AppendLine("$rebootRequired = $false");
+            sb.AppendLine("try {");
+
+            foreach (VerifiedKernelPackage pkg in packages)
+            {
+                sb.AppendLine($"    $pkgDir = Join-Path $secDir '{pkg.Spec.PackageKey}'");
+                sb.AppendLine("    New-Item -ItemType Directory -Path $pkgDir -Force | Out-Null");
+
+                foreach (StagedKernelFile file in pkg.Files)
+                {
+                    string srcEsc = file.StagedPath.Replace("'", "''");
+                    string fileEsc = file.FileName.Replace("'", "''");
+                    sb.AppendLine($"    $secFile = Join-Path $pkgDir '{fileEsc}'");
+                    sb.AppendLine($"    Copy-Item -LiteralPath '{srcEsc}' -Destination $secFile -Force");
+                    sb.AppendLine($"    if ((Get-FileHash -LiteralPath $secFile -Algorithm SHA256).Hash -ne '{file.ExpectedSha256}') {{ throw 'Hash mismatch for {fileEsc}' }}");
+                }
+
+                string catEsc = pkg.CatFileName.Replace("'", "''");
+                string infEsc = pkg.InfFileName.Replace("'", "''");
+                sb.AppendLine($"    $secCat = Join-Path $pkgDir '{catEsc}'");
+                sb.AppendLine("    $sig = Get-AuthenticodeSignature -LiteralPath $secCat");
+                sb.AppendLine("    if ($sig.Status -ne 'Valid') { throw 'Invalid catalog signature' }");
+                sb.AppendLine("    $subj = $sig.SignerCertificate.Subject");
+                sb.AppendLine("    if ($subj -notlike '*Microsoft Windows Hardware Compatibility Publisher*' -and $subj -notlike '*Apple Inc.*') { throw 'Untrusted catalog publisher' }");
+                sb.AppendLine($"    $secInf = Join-Path $pkgDir '{infEsc}'");
+                sb.AppendLine("    $prevEap = $ErrorActionPreference");
+                sb.AppendLine("    $ErrorActionPreference = 'Continue'");
+                sb.AppendLine("    try {");
+                sb.AppendLine("        & $pnputil /add-driver $secInf /install | Out-Null");
+                sb.AppendLine("        $pnpExit = $LASTEXITCODE");
+                sb.AppendLine("    } finally {");
+                sb.AppendLine("        $ErrorActionPreference = $prevEap");
+                sb.AppendLine("    }");
+                sb.AppendLine("    if ($pnpExit -eq 3010) {");
+                sb.AppendLine("        $rebootRequired = $true");
+                sb.AppendLine("    } elseif ($pnpExit -ne 0 -and $pnpExit -ne 259) {");
+                sb.AppendLine("        throw \"pnputil failed with exit code $pnpExit\"");
+                sb.AppendLine("    }");
+            }
+
+            sb.AppendLine("} finally {");
+            sb.AppendLine("    Remove-Item -LiteralPath $secDir -Recurse -Force -ErrorAction SilentlyContinue");
+            sb.AppendLine("}");
+            sb.AppendLine("if ($rebootRequired) { exit 3010 }");
+            sb.AppendLine("exit 0");
+
+            string scriptPath = Path.Combine(tempDir, "install_bootcamp_kernel.ps1");
+            byte[] scriptBytes = Encoding.UTF8.GetBytes(sb.ToString());
+            File.WriteAllBytes(scriptPath, scriptBytes);
+            string expectedScriptHash = Convert.ToHexString(SHA256.HashData(scriptBytes));
+
+            string escapedScriptPath = scriptPath.Replace("'", "''");
+            string bootstrapCmd =
+                "$ErrorActionPreference='Stop';" +
+                $"$secPs1=Join-Path $env:SystemRoot 'Temp\\MKS_KDrv_{runId}.ps1';" +
+                $"Copy-Item -LiteralPath '{escapedScriptPath}' -Destination $secPs1 -Force;" +
+                "try{" +
+                $"if((Get-FileHash -LiteralPath $secPs1 -Algorithm SHA256).Hash -ne '{expectedScriptHash}'){{exit 3}};" +
+                "& $secPs1;" +
+                "exit $LASTEXITCODE" +
+                "}finally{Remove-Item -LiteralPath $secPs1 -Force -ErrorAction SilentlyContinue}";
+
+            string encodedBootstrap = Convert.ToBase64String(Encoding.Unicode.GetBytes(bootstrapCmd));
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {encodedBootstrap}",
+                Verb = "runas",
+                UseShellExecute = true
+            };
+
+            try
+            {
+                using var proc = Process.Start(psi);
+                proc?.WaitForExit(60000);
+                if (proc != null && proc.ExitCode == 0)
+                {
+                    return new BootCampKernelInstallResult(BootCampKernelInstallStatus.Success, packages.Count, RebootRequired: false);
+                }
+                if (proc != null && proc.ExitCode == 3010)
+                {
+                    return new BootCampKernelInstallResult(BootCampKernelInstallStatus.Success, packages.Count, RebootRequired: true);
+                }
+                return new BootCampKernelInstallResult(BootCampKernelInstallStatus.InstallFailed, 0);
+            }
+            catch
+            {
+                return new BootCampKernelInstallResult(BootCampKernelInstallStatus.InstallFailed, 0);
+            }
         }
 
         private static IEnumerable<string> EnumerateFilesSafe(string root)

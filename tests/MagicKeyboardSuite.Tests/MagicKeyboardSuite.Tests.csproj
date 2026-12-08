@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\windows\Shared\AppleHardwareMatcher.cs" Link="Shared\AppleHardwareMatcher.cs" />
+    <Compile Include="..\..\windows\Shared\BootCampKeyboardDriverBridge.cs" Link="Shared\BootCampKeyboardDriverBridge.cs" />
     <Compile Include="..\..\windows\Shared\Generated\*.cs" LinkBase="Shared\Generated" />
   </ItemGroup>
 

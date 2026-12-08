@@ -68,7 +68,9 @@ On Windows, a lightweight background agent (`WH_KEYBOARD_LL` + `RawInput`) appli
 
 ### Known Windows limitations
 
-- **Physical `Fn` key:** Windows blocks the Magic Keyboard's physical `Fn` key in user mode without a kernel driver. To get full `Fn` functionality (`Delete`, navigation, and `F1–F12`) without installing a kernel driver, enable **Use Right Option (`⌥`) as `Fn` key** in *Shortcuts & media* (third-level symbols remain available via Left `Option`).
+- **Physical `Fn` key:** Windows blocks the Magic Keyboard's physical `Fn` key in pure user mode without a kernel driver:
+  - **100% user mode (USB & Bluetooth, x64 & ARM64):** Everything works out of the box without kernel drivers. Enable **Use Right Option (`⌥`) as `Fn` key** in *Shortcuts & media* to get full `Fn` functionality (`Delete`, navigation, and `F1–F12`), while third-level symbols remain on Left `Option`.
+  - **Boot Camp kernel driver coexistence (Windows x64, optional):** If Apple's official WHQL keyboard drivers (`KeyMagic2` / `KeyMagic`) are already active or installed on x64 from your Boot Camp package in *Shortcuts & media*, the agent automatically synchronizes with them without administrator privileges (syncing `OSXFnBehavior` and enabling native HID display brightness on `F1`/`F2`, while keeping `F3–F5` in user mode) and avoids key collisions.
 - **Administrator / elevated windows (UIPI):** When the background agent runs without Administrator privileges and an elevated window is focused, Windows blocks `SendInput` via UIPI. In that case, the agent transparently passes physical keystrokes through instead of swallowing them.
 
 ---

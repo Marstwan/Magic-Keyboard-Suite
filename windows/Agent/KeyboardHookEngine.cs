@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
+using MagicKeyboardSuite.Shared;
 
 namespace MagicKeyboardSuite
 {
@@ -43,6 +44,8 @@ namespace MagicKeyboardSuite
         private bool _cmdTabActive;
         private volatile bool _fnDown;
         private volatile bool _lastKeyWasApple = true;
+        private volatile bool _bootCampHandlesMediaKeys;
+        private volatile bool _bootCampHandlesIsoSwap;
 
         private static readonly IntPtr InjectedMarker = new IntPtr(0x4D4B5332);
 
@@ -87,6 +90,12 @@ namespace MagicKeyboardSuite
         public void SetLastKeyWasApple(bool isApple)
         {
             _lastKeyWasApple = isApple;
+        }
+
+        public void SetBootCampCoexistence(bool kernelHandlesMediaKeys, bool kernelHandlesIsoSwap)
+        {
+            _bootCampHandlesMediaKeys = kernelHandlesMediaKeys;
+            _bootCampHandlesIsoSwap = kernelHandlesIsoSwap;
         }
 
         public void ResetModifierState()
@@ -221,7 +230,8 @@ namespace MagicKeyboardSuite
                 if (vk == VK_RSHIFT) _rShiftDown = isDown;
 
                 // 1. Intercambio físico ISO: [º ª \] (SC 0x56) <-> [< >] (SC 0x29)
-                if (SwapIsoKeys && !isExtended)
+                // Si KeyMagic2/KeyMagic ya intercambia HID 0x35 <-> 0x64 en el núcleo, evitar doble intercambio.
+                if (SwapIsoKeys && !isExtended && !_bootCampHandlesIsoSwap)
                 {
                     if (sc == 0x56)
                     {
@@ -394,6 +404,11 @@ namespace MagicKeyboardSuite
                 // 6. Multimedia F1–F12
                 if (vk >= 0x70 && vk <= 0x7B)
                 {
+                    if (_bootCampHandlesMediaKeys && BootCampKeyboardDriverBridge.IsKernelDriverManagedKey(vk))
+                    {
+                        return CallNextHookEx(_hookId, nCode, wParam, lParam);
+                    }
+
                     bool fnModifier = effectiveFn || _rCtrlDown;
                     bool triggerMedia = MediaKeysDefault ? (!fnModifier && !optDown && !cmdDown) : fnModifier;
                     if (triggerMedia)

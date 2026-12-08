@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using MagicKeyboardSuite.Hid;
+using MagicKeyboardSuite.Shared;
 
 namespace MagicKeyboardSuite.Diagnostics
 {
@@ -124,6 +125,19 @@ namespace MagicKeyboardSuite.Diagnostics
 
         private void DumpConnectedAppleDevices()
         {
+            BootCampDriverStatus bc = BootCampKeyboardDriverBridge.ProbeActiveDrivers();
+            string fnBehaviorText = bc.OsxFnBehavior.HasValue ? (bc.OsxFnBehavior.Value ? "1 (Media)" : "0 (F1-F12)") : "desconocido";
+            string driverSummary = bc.IsAnyActive
+                ? $"{bc.DriverDisplayName} (OSXFnBehavior={fnBehaviorText})"
+                : "Ninguno (modo usuario)";
+
+            AppendLog($"=== Entorno Boot Camp Kernel ({RuntimeInformation.OSArchitecture}) ===");
+            AppendLog($"  Driver activo: {driverSummary}");
+            if (bc.IsAnyActive)
+            {
+                _fnStatusLabel.Text = $"Fn gestionada por driver Boot Camp ({bc.DriverDisplayName})";
+            }
+
             AppendLog("=== Dispositivos Raw Input de Apple detectados ===");
             List<CachedRawDevice> devices = AppleHidRawInput.EnumerateDevices(onlyApple: true);
             if (devices.Count == 0)
@@ -140,7 +154,8 @@ namespace MagicKeyboardSuite.Diagnostics
                         string fnInfo = dev.HasFnCap
                             ? $"FnCap=SI (Page=0x{dev.FnUsagePage:X4}, ReportId=0x{dev.FnReportId:X2})"
                             : "FnCap=NO";
-                        AppendLog($"  {kind} VID=0x{dev.VendorId:X4} PID=0x{dev.ProductId:X4} Page=0x{dev.UsagePage:X4} Usage=0x{dev.Usage:X4} {fnInfo}");
+                        BootCampKeyboardDriverKind expected = BootCampKeyboardDriverBridge.GetExpectedDriverForProductId(dev.ProductId);
+                        AppendLog($"  {kind} VID=0x{dev.VendorId:X4} PID=0x{dev.ProductId:X4} Page=0x{dev.UsagePage:X4} Usage=0x{dev.Usage:X4} {fnInfo} BootCampDriver={expected}");
                         AppendLog($"    Path: {dev.DeviceName}");
                     }
                     finally
