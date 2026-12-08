@@ -122,6 +122,21 @@ namespace MagicKeyboardSuite.Shared
                 ["shortcuts.rightOptionFn.title"] = "Utilitzar Option (⌥) dret com a tecla Fn",
                 ["shortcuts.rightOptionFn.subtitle"] = "Windows no permet llegir la tecla Fn física del Magic Keyboard sense un driver de nucli. Activa-ho per utilitzar Option (⌥) dret com a Fn (Supr, Inici/Fi i F1–F12); els símbols continuen disponibles amb Option esquerre",
                 ["shortcuts.openKeyboardSettings"] = "Obrir configuració del teclat…",
+                ["shortcuts.fnDriver.title"] = "Tecla Fn física i driver de teclat Boot Camp",
+                ["shortcuts.fnDriver.badgeActive"] = "Actiu · {0}",
+                ["shortcuts.fnDriver.badgeInstalled"] = "Instal·lat",
+                ["shortcuts.fnDriver.badgeUserMode"] = "Mode usuari",
+                ["shortcuts.fnDriver.active"] = "Driver oficial d'Apple actiu ({0}). La tecla Fn física controla F1/F2 (brillantor), F7–F12 i Supr en sincronització automàtica amb els teus ajustos.",
+                ["shortcuts.fnDriver.installed"] = "El driver WHQL de Boot Camp està instal·lat a Windows i s'activarà automàticament quan connectis un teclat Apple compatible.",
+                ["shortcuts.fnDriver.userMode"] = "Funcionant 100 % en mode usuari (USB i Bluetooth a tots els models). Opcional a Windows x64: pots instal·lar els drivers WHQL de teclat des del teu paquet Boot Camp per habilitar la tecla Fn física en models compatibles.",
+                ["shortcuts.fnDriver.arm64Notice"] = "A Windows ARM64 s'utilitza el motor universal en mode usuari (els drivers de nucli Boot Camp d'Apple només existeixen per a x64). Activa «Utilitzar Option (⌥) dret com a tecla Fn» a dalt si necessites Fn.",
+                ["shortcuts.fnDriver.installing"] = "Verificant la signatura WHQL i instal·lant el driver oficial de teclat Boot Camp…",
+                ["shortcuts.fnDriver.success"] = "S'ha instal·lat i sincronitzat correctament el driver oficial de teclat Boot Camp ({0} paquet(s)).",
+                ["shortcuts.fnDriver.successReboot"] = "Driver oficial de teclat Boot Camp instal·lat ({0} paquet(s)). Reinicia Windows per activar la tecla Fn física si el teclat ja estava connectat.",
+                ["shortcuts.fnDriver.notFound"] = "No s'han trobat paquets oficials de teclat Boot Camp (Keymagic2.inf o Keymagic64.inf) a la ruta seleccionada.",
+                ["shortcuts.fnDriver.invalidSignature"] = "S'han rebutjat els fitxers del driver perquè la signatura del catàleg WHQL o el binari x64 no ha passat la verificació.",
+                ["shortcuts.fnDriver.unsupportedArch"] = "Els drivers de nucli Boot Camp d'Apple només són compatibles amb Windows x64 (no disponibles a ARM64).",
+                ["shortcuts.fnDriver.installError"] = "No s'ha pogut completar la instal·lació del driver Boot Camp (permís UAC cancel·lat o error de pnputil).",
                 ["guide.title"] = "Guia Windows ↔ Mac",
                 ["guide.subtitle"] = "Com passar el teclat d'un equip a un altre i mapa ràpid de símbols",
                 ["guide.toWindows.title"] = "Del Mac a Windows",
@@ -265,6 +280,21 @@ namespace MagicKeyboardSuite.Shared
                 ["shortcuts.rightOptionFn.title"] = "Usar Option (⌥) derecho como tecla Fn",
                 ["shortcuts.rightOptionFn.subtitle"] = "Windows no permite leer la tecla Fn física del Magic Keyboard sin un driver de kernel. Actívalo para usar Option (⌥) derecho como Fn (Supr, Inicio/Fin y F1–F12); los símbolos siguen disponibles con Option izquierdo",
                 ["shortcuts.openKeyboardSettings"] = "Abrir ajustes de teclado…",
+                ["shortcuts.fnDriver.title"] = "Tecla Fn física y driver de teclado Boot Camp",
+                ["shortcuts.fnDriver.badgeActive"] = "Activo · {0}",
+                ["shortcuts.fnDriver.badgeInstalled"] = "Instalado",
+                ["shortcuts.fnDriver.badgeUserMode"] = "Modo usuario",
+                ["shortcuts.fnDriver.active"] = "Driver oficial de Apple activo ({0}). La tecla Fn física controla F1/F2 (brillo), F7–F12 y Supr en sincronía automática con tus ajustes.",
+                ["shortcuts.fnDriver.installed"] = "El driver WHQL de Boot Camp está instalado en Windows y listo para usarse en cuanto conectes un modelo Apple compatible.",
+                ["shortcuts.fnDriver.userMode"] = "Funcionando 100 % en modo usuario (USB y Bluetooth en todos los modelos). Opcional en Windows x64: puedes instalar los drivers WHQL de teclado desde tu paquete Boot Camp para habilitar la tecla Fn física en modelos compatibles.",
+                ["shortcuts.fnDriver.arm64Notice"] = "En Windows ARM64 se utiliza el modo usuario universal (los drivers de núcleo de Boot Camp de Apple solo existen para x64). Activa «Usar Option (⌥) derecho como tecla Fn» arriba si necesitas Fn.",
+                ["shortcuts.fnDriver.installing"] = "Verificando firma WHQL e instalando el driver oficial de teclado Boot Camp…",
+                ["shortcuts.fnDriver.success"] = "Se ha instalado y sincronizado correctamente el driver oficial de teclado Boot Camp ({0} paquete(s)).",
+                ["shortcuts.fnDriver.successReboot"] = "Driver oficial de teclado Boot Camp instalado ({0} paquete(s)). Reinicia Windows para activar la tecla Fn física si el teclado estaba conectado.",
+                ["shortcuts.fnDriver.notFound"] = "No se encontraron paquetes oficiales de teclado Boot Camp (Keymagic2.inf o Keymagic64.inf) en la ruta seleccionada.",
+                ["shortcuts.fnDriver.invalidSignature"] = "Se rechazaron los archivos del driver porque el catálogo WHQL o binario x64 no pasó la verificación digital.",
+                ["shortcuts.fnDriver.unsupportedArch"] = "Los drivers de núcleo de Boot Camp de Apple solo son compatibles con Windows x64 (no disponibles en ARM64).",
+                ["shortcuts.fnDriver.installError"] = "No se pudo completar la instalación del driver Boot Camp (permisos UAC cancelados o error de pnputil).",
                 ["guide.title"] = "Guía Windows ↔ Mac",
                 ["guide.subtitle"] = "Cómo pasar el teclado de un equipo a otro y mapa rápido de símbolos",
                 ["guide.toWindows.title"] = "Del Mac a Windows",
@@ -408,6 +438,21 @@ namespace MagicKeyboardSuite.Shared
                 ["shortcuts.rightOptionFn.title"] = "Use Right Option (⌥) as Fn key",
                 ["shortcuts.rightOptionFn.subtitle"] = "Windows blocks the Magic Keyboard's physical Fn key without a kernel driver. Enable this to use Right Option (⌥) as Fn (Delete, Home/End and F1–F12); symbols remain available via Left Option",
                 ["shortcuts.openKeyboardSettings"] = "Open keyboard settings…",
+                ["shortcuts.fnDriver.title"] = "Physical Fn key & Boot Camp keyboard driver",
+                ["shortcuts.fnDriver.badgeActive"] = "Active · {0}",
+                ["shortcuts.fnDriver.badgeInstalled"] = "Installed",
+                ["shortcuts.fnDriver.badgeUserMode"] = "User mode",
+                ["shortcuts.fnDriver.active"] = "Official Apple driver active ({0}). Physical Fn key handles F1/F2 brightness, F7–F12 media keys and Delete in automatic sync with your settings.",
+                ["shortcuts.fnDriver.installed"] = "Boot Camp WHQL keyboard driver is installed in Windows and will activate automatically when a supported Apple keyboard connects.",
+                ["shortcuts.fnDriver.userMode"] = "Running 100% in user mode (USB & Bluetooth on all models). Optional on Windows x64: install the WHQL keyboard drivers from your Boot Camp package to enable physical Fn on supported models.",
+                ["shortcuts.fnDriver.arm64Notice"] = "Windows ARM64 uses the universal user-mode engine (Apple Boot Camp kernel drivers are x64-only). Enable “Use Right Option (⌥) as Fn key” above if you need an Fn key.",
+                ["shortcuts.fnDriver.installing"] = "Verifying WHQL signature and installing the official Boot Camp keyboard driver…",
+                ["shortcuts.fnDriver.success"] = "Successfully installed and synchronized the official Boot Camp keyboard driver ({0} package(s)).",
+                ["shortcuts.fnDriver.successReboot"] = "Official Boot Camp keyboard driver installed ({0} package(s)). Restart Windows to activate physical Fn if your keyboard was already connected.",
+                ["shortcuts.fnDriver.notFound"] = "Could not find official Boot Camp keyboard driver packages (Keymagic2.inf or Keymagic64.inf) in the selected location.",
+                ["shortcuts.fnDriver.invalidSignature"] = "Driver files were rejected because their WHQL catalog signature or x64 binary check failed.",
+                ["shortcuts.fnDriver.unsupportedArch"] = "Apple Boot Camp kernel drivers only support Windows x64 (not available on ARM64).",
+                ["shortcuts.fnDriver.installError"] = "Could not complete the Boot Camp driver installation (UAC cancelled or pnputil error).",
                 ["guide.title"] = "Windows ↔ Mac guide",
                 ["guide.subtitle"] = "How to move the keyboard between computers, plus a quick symbol map",
                 ["guide.toWindows.title"] = "From Mac to Windows",
@@ -559,6 +604,21 @@ namespace MagicKeyboardSuite.Shared
         public static string ShortcutsRightOptionFnTitle => T("shortcuts.rightOptionFn.title");
         public static string ShortcutsRightOptionFnSubtitle => T("shortcuts.rightOptionFn.subtitle");
         public static string ShortcutsOpenKeyboardSettings => T("shortcuts.openKeyboardSettings");
+        public static string ShortcutsFnDriverTitle => T("shortcuts.fnDriver.title");
+        public static string ShortcutsFnDriverBadgeActive(object a0) => T("shortcuts.fnDriver.badgeActive", a0);
+        public static string ShortcutsFnDriverBadgeInstalled => T("shortcuts.fnDriver.badgeInstalled");
+        public static string ShortcutsFnDriverBadgeUserMode => T("shortcuts.fnDriver.badgeUserMode");
+        public static string ShortcutsFnDriverActive(object a0) => T("shortcuts.fnDriver.active", a0);
+        public static string ShortcutsFnDriverInstalled => T("shortcuts.fnDriver.installed");
+        public static string ShortcutsFnDriverUserMode => T("shortcuts.fnDriver.userMode");
+        public static string ShortcutsFnDriverArm64Notice => T("shortcuts.fnDriver.arm64Notice");
+        public static string ShortcutsFnDriverInstalling => T("shortcuts.fnDriver.installing");
+        public static string ShortcutsFnDriverSuccess(object a0) => T("shortcuts.fnDriver.success", a0);
+        public static string ShortcutsFnDriverSuccessReboot(object a0) => T("shortcuts.fnDriver.successReboot", a0);
+        public static string ShortcutsFnDriverNotFound => T("shortcuts.fnDriver.notFound");
+        public static string ShortcutsFnDriverInvalidSignature => T("shortcuts.fnDriver.invalidSignature");
+        public static string ShortcutsFnDriverUnsupportedArch => T("shortcuts.fnDriver.unsupportedArch");
+        public static string ShortcutsFnDriverInstallError => T("shortcuts.fnDriver.installError");
         public static string GuideTitle => T("guide.title");
         public static string GuideSubtitle => T("guide.subtitle");
         public static string GuideToWindowsTitle => T("guide.toWindows.title");
@@ -604,6 +664,6 @@ namespace MagicKeyboardSuite.Shared
 
     public static class AppInfo
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
     }
 }

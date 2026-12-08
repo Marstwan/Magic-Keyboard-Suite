@@ -23,6 +23,7 @@ namespace MagicKeyboardSuite.WinUI3
         private readonly BootCampDriverService _bootCampDrivers = new();
         private readonly BluetoothService _bluetooth;
         private bool _isLoading = true;
+        private bool _isInstallingKernelDriver;
         private bool _includeNearbyScan;
         private string? _busyMac;
         private int _refreshVersion;
@@ -119,7 +120,14 @@ namespace MagicKeyboardSuite.WinUI3
 
             _bluetooth.DevicesChanged += () =>
             {
-                DispatcherQueue.TryEnqueue(async () => await RefreshBluetoothKeyboardsAsync());
+                DispatcherQueue.TryEnqueue(async () =>
+                {
+                    if (!_isInstallingKernelDriver)
+                    {
+                        RefreshBootCampKernelDriverStatus();
+                    }
+                    await RefreshBluetoothKeyboardsAsync();
+                });
             };
             _bluetooth.StatusUpdated += (title, body, success) =>
             {
@@ -137,6 +145,10 @@ namespace MagicKeyboardSuite.WinUI3
                 if (!_isLoading && args.WindowActivationState != WindowActivationState.Deactivated)
                 {
                     EnsureAgentRunningAndRefreshStatus(tryStartIfStopped: false);
+                    if (!_isInstallingKernelDriver)
+                    {
+                        RefreshBootCampKernelDriverStatus();
+                    }
                     await RefreshBluetoothKeyboardsAsync();
                 }
             };
@@ -287,6 +299,9 @@ namespace MagicKeyboardSuite.WinUI3
             ShortcutsMediaCard.Subtitle = L10n.ShortcutsMediaSubtitle;
             ShortcutsRightOptionFnCard.Title = L10n.ShortcutsRightOptionFnTitle;
             ShortcutsRightOptionFnCard.Subtitle = L10n.ShortcutsRightOptionFnSubtitle;
+            FnDriverTitleText.Text = L10n.ShortcutsFnDriverTitle;
+            InstallFnDriverFolderButtonText.Text = L10n.LayoutDriversSelectFolder;
+            InstallFnDriverZipButtonText.Text = L10n.LayoutDriversSelectZip;
 
             GuideTitleText.Text = L10n.GuideTitle;
             GuideSubtitleText.Text = L10n.GuideSubtitle;
@@ -330,6 +345,7 @@ namespace MagicKeyboardSuite.WinUI3
             OnboardingReopenHintText.Text = L10n.OnboardingReopenHint;
             OnboardingStartButtonText.Text = L10n.OnboardingStartButton;
             RefreshBootCampDriversStatus();
+            RefreshBootCampKernelDriverStatus();
 
             UninstallCard.Title = L10n.UninstallTitle;
             UninstallCard.Subtitle = L10n.UninstallSubtitle;
@@ -676,6 +692,184 @@ namespace MagicKeyboardSuite.WinUI3
                 StatusInfoBar.Message = L10n.LayoutDriversNotFound;
                 DriversSubtitleText.Text = L10n.LayoutDriversNotFound;
                 OnboardingDriversSubtitleText.Text = L10n.LayoutDriversNotFound;
+            }
+        }
+
+        private void RefreshBootCampKernelDriverStatus()
+        {
+            var res = Application.Current.Resources;
+            BootCampKernelDriverSummary summary = _bootCampDrivers.GetKernelDriverStatus();
+
+            FnDriverActionsPanel.Visibility = summary.IsSupportedArchitecture
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+            string subtitle;
+            string badge;
+            string fillKey;
+            string fgKey;
+
+            if (summary.ActiveStatus.IsAnyActive)
+            {
+                string driverName = summary.ActiveStatus.DriverDisplayName;
+                subtitle = L10n.ShortcutsFnDriverActive(driverName);
+                badge = L10n.ShortcutsFnDriverBadgeActive(driverName);
+                fillKey = "MKSStateConnectedFillBrush";
+                fgKey = "MKSStateConnectedBrush";
+            }
+            else if (summary.IsInstalledInWindows)
+            {
+                subtitle = L10n.ShortcutsFnDriverInstalled;
+                badge = L10n.ShortcutsFnDriverBadgeInstalled;
+                fillKey = "MKSStateNearbyFillBrush";
+                fgKey = "MKSStateNearbyBrush";
+            }
+            else
+            {
+                subtitle = summary.IsSupportedArchitecture
+                    ? L10n.ShortcutsFnDriverUserMode
+                    : L10n.ShortcutsFnDriverArm64Notice;
+                badge = L10n.ShortcutsFnDriverBadgeUserMode;
+                fillKey = "MKSStatePairedFillBrush";
+                fgKey = "MKSStatePairedBrush";
+            }
+
+            FnDriverSubtitleText.Text = subtitle;
+            FnDriverStatusBadgeText.Text = badge;
+            FnDriverStatusBadge.Background = (Brush)res[fillKey];
+            FnDriverStatusBadgeText.Foreground = (Brush)res[fgKey];
+        }
+
+        private async void OnInstallFnDriverFolderClicked(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var picker = new Windows.Storage.Pickers.FolderPicker();
+                picker.FileTypeFilter.Add("*");
+                IntPtr hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, hWnd);
+
+                var folder = await picker.PickSingleFolderAsync();
+                if (folder == null) return;
+
+                await RunKernelDriverInstallAsync(() => _bootCampDrivers.ImportKernelDriversFromFolderAsync(folder.Path));
+            }
+            catch { }
+        }
+
+        private async void OnInstallFnDriverZipClicked(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var picker = new Windows.Storage.Pickers.FileOpenPicker();
+                picker.FileTypeFilter.Add(".zip");
+                IntPtr hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, hWnd);
+
+                var file = await picker.PickSingleFileAsync();
+                if (file == null) return;
+
+                await RunKernelDriverInstallAsync(() => _bootCampDrivers.ImportKernelDriversFromZipAsync(file.Path));
+            }
+            catch { }
+        }
+
+        private async Task RunKernelDriverInstallAsync(Func<Task<BootCampKernelInstallResult>> installFunc)
+        {
+            _isInstallingKernelDriver = true;
+            InstallFnDriverFolderButton.IsEnabled = false;
+            InstallFnDriverZipButton.IsEnabled = false;
+            FnDriverInstallProgressRing.Visibility = Visibility.Visible;
+            FnDriverInstallProgressRing.IsActive = true;
+            FnDriverSubtitleText.Text = L10n.ShortcutsFnDriverInstalling;
+            ShortcutsStatusInfoBar.Severity = InfoBarSeverity.Informational;
+            ShortcutsStatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+            ShortcutsStatusInfoBar.Message = L10n.ShortcutsFnDriverInstalling;
+            ShortcutsStatusInfoBar.IsOpen = true;
+
+            BootCampKernelInstallResult installResult;
+            try
+            {
+                installResult = await installFunc();
+            }
+            catch
+            {
+                installResult = new BootCampKernelInstallResult(BootCampKernelInstallStatus.InstallFailed, 0);
+            }
+            finally
+            {
+                _isInstallingKernelDriver = false;
+                FnDriverInstallProgressRing.IsActive = false;
+                FnDriverInstallProgressRing.Visibility = Visibility.Collapsed;
+                InstallFnDriverFolderButton.IsEnabled = true;
+                InstallFnDriverZipButton.IsEnabled = true;
+            }
+
+            if (installResult.Status == BootCampKernelInstallStatus.Success && installResult.InstalledPackagesCount > 0)
+            {
+                _settings.Save();
+                RefreshBootCampDriversStatus();
+                RefreshBootCampKernelDriverStatus();
+
+                string msg = installResult.RebootRequired
+                    ? L10n.ShortcutsFnDriverSuccessReboot(installResult.InstalledPackagesCount)
+                    : L10n.ShortcutsFnDriverSuccess(installResult.InstalledPackagesCount);
+                StatusInfoBar.Severity = InfoBarSeverity.Success;
+                StatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                StatusInfoBar.Message = msg;
+                ShortcutsStatusInfoBar.Severity = InfoBarSeverity.Success;
+                ShortcutsStatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                ShortcutsStatusInfoBar.Message = msg;
+                ShortcutsStatusInfoBar.IsOpen = true;
+                FnDriverSubtitleText.Text = msg;
+            }
+            else if (installResult.Status == BootCampKernelInstallStatus.InvalidSignature)
+            {
+                RefreshBootCampKernelDriverStatus();
+                StatusInfoBar.Severity = InfoBarSeverity.Error;
+                StatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                StatusInfoBar.Message = L10n.ShortcutsFnDriverInvalidSignature;
+                ShortcutsStatusInfoBar.Severity = InfoBarSeverity.Error;
+                ShortcutsStatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                ShortcutsStatusInfoBar.Message = L10n.ShortcutsFnDriverInvalidSignature;
+                ShortcutsStatusInfoBar.IsOpen = true;
+                FnDriverSubtitleText.Text = L10n.ShortcutsFnDriverInvalidSignature;
+            }
+            else if (installResult.Status == BootCampKernelInstallStatus.UnsupportedArchitecture)
+            {
+                RefreshBootCampKernelDriverStatus();
+                StatusInfoBar.Severity = InfoBarSeverity.Warning;
+                StatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                StatusInfoBar.Message = L10n.ShortcutsFnDriverUnsupportedArch;
+                ShortcutsStatusInfoBar.Severity = InfoBarSeverity.Warning;
+                ShortcutsStatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                ShortcutsStatusInfoBar.Message = L10n.ShortcutsFnDriverUnsupportedArch;
+                ShortcutsStatusInfoBar.IsOpen = true;
+                FnDriverSubtitleText.Text = L10n.ShortcutsFnDriverUnsupportedArch;
+            }
+            else if (installResult.Status == BootCampKernelInstallStatus.InstallFailed)
+            {
+                RefreshBootCampKernelDriverStatus();
+                StatusInfoBar.Severity = InfoBarSeverity.Error;
+                StatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                StatusInfoBar.Message = L10n.ShortcutsFnDriverInstallError;
+                ShortcutsStatusInfoBar.Severity = InfoBarSeverity.Error;
+                ShortcutsStatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                ShortcutsStatusInfoBar.Message = L10n.ShortcutsFnDriverInstallError;
+                ShortcutsStatusInfoBar.IsOpen = true;
+                FnDriverSubtitleText.Text = L10n.ShortcutsFnDriverInstallError;
+            }
+            else
+            {
+                RefreshBootCampKernelDriverStatus();
+                StatusInfoBar.Severity = InfoBarSeverity.Warning;
+                StatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                StatusInfoBar.Message = L10n.ShortcutsFnDriverNotFound;
+                ShortcutsStatusInfoBar.Severity = InfoBarSeverity.Warning;
+                ShortcutsStatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                ShortcutsStatusInfoBar.Message = L10n.ShortcutsFnDriverNotFound;
+                ShortcutsStatusInfoBar.IsOpen = true;
+                FnDriverSubtitleText.Text = L10n.ShortcutsFnDriverNotFound;
             }
         }
 

@@ -29,6 +29,9 @@ namespace MagicKeyboardSuite
         private NotifyIcon? _trayIcon;
         private Font? _trayBoldFont;
         private long _lastRegistryHeartbeatTicks;
+        private BootCampDriverStatus _bootCampStatus = BootCampDriverStatus.None;
+        private string _lastRawKeyboardPath = "";
+        private long _lastBootCampProbeTicks;
 
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -58,6 +61,7 @@ namespace MagicKeyboardSuite
         {
             // Al bloquear/desbloquear con Win+L Windows no entrega WM_KEYUP al hook de usuario
             _hookEngine.ResetModifierState();
+            SyncBootCampKeyboardDriver();
         }
 
         private void EnsureFirstRunAppleLayoutConfigured()
@@ -111,6 +115,21 @@ namespace MagicKeyboardSuite
             catch
             {
             }
+
+            SyncBootCampKeyboardDriver();
+        }
+
+        public void SyncBootCampKeyboardDriver()
+        {
+            _bootCampStatus = BootCampKeyboardDriverBridge.SyncWithSettings(_hookEngine.MediaKeysDefault, enableHidBrightness: true);
+            _lastBootCampProbeTicks = DateTime.UtcNow.Ticks;
+            ApplyBootCampCoexistencePolicy(_lastRawKeyboardPath);
+        }
+
+        private void ApplyBootCampCoexistencePolicy(string devicePath)
+        {
+            BootCampCoexistencePolicy policy = BootCampKeyboardDriverBridge.EvaluateCoexistencePolicy(devicePath, _bootCampStatus);
+            _hookEngine.SetBootCampCoexistence(policy.KernelHandlesMediaKeys, policy.KernelHandlesIsoSwap);
         }
 
         public void ActivatePreferredAppleLayout()
@@ -347,13 +366,36 @@ namespace MagicKeyboardSuite
         public void OnAppleDeviceRemoved()
         {
             _hookEngine.ResetModifierState();
+            _bootCampStatus = BootCampKeyboardDriverBridge.ProbeActiveDrivers();
+            ApplyBootCampCoexistencePolicy(_lastRawKeyboardPath);
+        }
+
+        public void OnHidDeviceArrived()
+        {
+            SyncBootCampKeyboardDriver();
         }
 
         public void NotifyRawKeyboardDevice(string deviceName)
         {
             if (string.IsNullOrEmpty(deviceName)) return;
+            _lastRawKeyboardPath = deviceName;
             bool isApple = AppleHardwareMatcher.IsAppleDevicePath(deviceName);
             _hookEngine.SetLastKeyWasApple(isApple);
+
+            if (isApple)
+            {
+                BootCampKeyboardDriverKind expected = BootCampKeyboardDriverBridge.GetExpectedDriverForDevicePath(deviceName);
+                if (expected != BootCampKeyboardDriverKind.None && !_bootCampStatus.IsDriverActive(expected))
+                {
+                    long nowProbeTicks = DateTime.UtcNow.Ticks;
+                    if (nowProbeTicks - _lastBootCampProbeTicks > TimeSpan.FromSeconds(30).Ticks)
+                    {
+                        SyncBootCampKeyboardDriver();
+                    }
+                }
+            }
+
+            ApplyBootCampCoexistencePolicy(deviceName);
 
             if (isApple)
             {

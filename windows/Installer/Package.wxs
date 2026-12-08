@@ -25,7 +25,7 @@
 
     <SummaryInformation Description="Instalador de Magic Keyboard Suite" Manufacturer="Magic Keyboard Suite" />
 
-    <MajorUpgrade DowngradeErrorMessage="Ya hay instalada una versión más reciente de Magic Keyboard Suite." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Ya hay instalada una versión más reciente de Magic Keyboard Suite." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="mszip" />
 
     <!-- Acelera instalación y desinstalación: 1=sin punto de restauración, 2=costeado rápido, 4=menos eventos de progreso -->

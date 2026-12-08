@@ -68,7 +68,9 @@ A Windows, un agent lleuger en segon pla (`WH_KEYBOARD_LL` + `RawInput`) aplica 
 
 ### Limitacions conegudes a Windows
 
-- **Tecla `Fn` física:** Windows bloqueja la tecla `Fn` física del Magic Keyboard en mode usuari si no hi ha un driver de nucli (kernel). Per disposar de totes les funcions d'`Fn` (`Supr`, navegació i `F1–F12`) sense drivers de nucli, activa **Usar `Option (⌥)` dret com a tecla `Fn`** a *Dreceres i multimèdia* (els símbols continuen disponibles amb `Option` esquerra).
+- **Tecla `Fn` física:** Windows bloqueja la tecla `Fn` física del Magic Keyboard en mode usuari pur sense un controlador de nucli (kernel):
+  - **100 % en mode usuari (USB i Bluetooth, x64 i ARM64):** Tot funciona de sèrie sense drivers de nucli. Activa **Usar `Option (⌥)` dret com a tecla `Fn`** a *Dreceres i multimèdia* per utilitzar `Fn` (`Supr`, navegació i `F1–F12`) mantenint els símbols de tercer nivell a `Option` esquerra.
+  - **Coexistència amb drivers de teclat Boot Camp (Windows x64, opcional):** Si els drivers oficials WHQL d'Apple (`KeyMagic2` / `KeyMagic`) estan actius o els instal·les a x64 des del teu paquet Boot Camp a *Dreceres i multimèdia*, l'agent s'hi sincronitza automàticament sense privilegis d'Administrador (`OSXFnBehavior` + brillantor HID nadiua a `F1`/`F2`, mantenint `F3–F5` en mode usuari) i evita col·lisions.
 - **Finestres d'Administrador (UIPI):** Quan l'agent s'executa sense privilegis d'Administrador i una finestra elevada està en primer pla, Windows bloqueja `SendInput` per UIPI. En aquest cas, l'agent deixa passar les tecles físiques de manera transparent per no bloquejar l'escriptura.
 
 ---

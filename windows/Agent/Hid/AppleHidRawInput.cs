@@ -532,6 +532,7 @@ namespace MagicKeyboardSuite.Hid
                 else if (change == AppleHidRawInput.GIDC_ARRIVAL)
                 {
                     AppleHidRawInput.RegisterConnectedAppleHidCollections(Handle, _registeredPages, _registeredPairs);
+                    _ctx.OnHidDeviceArrived();
                 }
                 base.WndProc(ref m);
                 return;

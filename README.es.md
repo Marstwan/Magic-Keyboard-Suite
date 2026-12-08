@@ -68,7 +68,9 @@ En Windows, un agente ligero en segundo plano (`WH_KEYBOARD_LL` + `RawInput`) ap
 
 ### Limitaciones conocidas en Windows
 
-- **Tecla `Fn` física:** Windows bloquea la tecla `Fn` física del Magic Keyboard en modo usuario sin un controlador de núcleo (kernel). Para disponer de todas las funciones de `Fn` (`Supr`, navegación y `F1–F12`) sin drivers de kernel, activa **Usar `Option (⌥)` derecho como tecla `Fn`** en *Atajos y multimedia* (los símbolos siguen disponibles con `Option` izquierda).
+- **Tecla `Fn` física:** Windows bloquea la tecla `Fn` física del Magic Keyboard en modo usuario puro sin un controlador de núcleo (kernel):
+  - **100 % en modo usuario (USB y Bluetooth, x64 y ARM64):** Todo funciona de serie sin drivers de kernel. Activa **Usar `Option (⌥)` derecho como tecla `Fn`** en *Atajos y multimedia* para usar `Fn` (`Supr`, navegación y `F1–F12`) manteniendo los símbolos de tercer nivel en `Option` izquierda.
+  - **Coexistencia con drivers de teclado Boot Camp (Windows x64, opcional):** Si los drivers oficiales WHQL de Apple (`KeyMagic2` / `KeyMagic`) están activos o los instalas en x64 desde tu paquete Boot Camp en *Atajos y multimedia*, el agente se sincroniza automáticamente sin privilegios de Administrador (`OSXFnBehavior` + brillo HID nativo en `F1`/`F2`, manteniendo `F3–F5` en modo usuario) y evita conflictos entre atajos.
 - **Ventanas de Administrador (UIPI):** Cuando el agente se ejecuta sin privilegios de Administrador y una ventana elevada está en primer plano, Windows bloquea `SendInput` por UIPI. En ese caso, el agente deja pasar las teclas físicas de forma transparente para no bloquear la escritura.
 
 ---

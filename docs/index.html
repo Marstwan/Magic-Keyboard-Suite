@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <link rel="stylesheet" href="styles.css?v=3" />
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
 </head>
@@ -28,7 +28,7 @@
       <a href="#" class="brand">
         <img src="assets/icon.png" onerror="this.onerror=null;this.src='../shared/assets/icon-1024.png';" alt="Magic Keyboard Suite" />
         <span class="brand-name">Magic Keyboard Suite</span>
-        <span class="version-pill">v1.0.0</span>
+        <span class="version-pill">v1.1.0</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
@@ -151,7 +151,7 @@
           <article class="glass-card stagger-item">
             <span class="card-label" data-i18n="feat.3.tag">Shortcuts</span>
             <h3 data-i18n="feat.3.title">Mac shortcuts, Option symbols &amp; media</h3>
-            <p data-i18n="feat.3.body">3 modifier modes, Left Option (⌥) for @ # € [ ] { } \ | ~, word navigation, media keys, and optional Right Option as Fn on Windows.</p>
+            <p data-i18n="feat.3.body">3 modifier modes, Left Option (⌥) for @ # € [ ] { } \ | ~, word navigation, media keys, and the physical Fn key on Windows (or Right Option as Fn).</p>
           </article>
 
           <article class="glass-card stagger-item">
@@ -194,10 +194,10 @@
         <!-- Boot Camp Note -->
         <div class="glass-card bootcamp-card">
           <div class="bootcamp-text">
-            <span class="card-label" data-i18n="bc.tag">Windows · Required for Apple layouts</span>
-            <h3 data-i18n="bc.title">Import the 17 official Apple layouts (Boot Camp)</h3>
+            <span class="card-label" data-i18n="bc.tag">Windows · Apple layouts &amp; physical Fn key</span>
+            <h3 data-i18n="bc.title">17 official Apple layouts &amp; physical Fn key (Boot Camp)</h3>
             <p data-i18n="bc.desc">
-              Download Apple's official Boot Camp Support Software .zip (do not unzip or run setup.exe) and pick it via “Select .zip…” inside Magic Keyboard Suite. The app extracts and verifies only the 17 keyboard layout DLLs.
+              Download Apple's official Boot Camp Support Software .zip (do not unzip or run setup.exe) and pick it via “Select .zip…” inside Magic Keyboard Suite. The app extracts and verifies only the 17 keyboard layout DLLs. On Windows x64, the same .zip can optionally install Apple's WHQL-signed Fn driver for Magic Keyboard A1644 / A1843 and older models; 2021+ Touch ID and USB-C keyboards and Windows on ARM keep working fully in user mode.
             </p>
           </div>
           <div class="bootcamp-actions">
@@ -241,6 +241,6 @@ cd Magic-Keyboard-Suite
     </div>
   </footer>
 
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

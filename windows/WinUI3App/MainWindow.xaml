@@ -255,6 +255,11 @@
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
 
+                        <InfoBar x:Name="ShortcutsStatusInfoBar"
+                                 IsOpen="False"
+                                 IsClosable="True"
+                                 Severity="Informational" />
+
                         <controls:SettingsCard x:Name="ShortcutsModifiersCard" Glyph="{StaticResource MKSIconCommand}">
                             <controls:SettingsCard.ActionContent>
                                 <ComboBox x:Name="ModifierModeComboBox"
@@ -281,6 +286,46 @@
                                 <ToggleSwitch x:Name="RightOptionFnToggle" MinWidth="0" Toggled="OnSettingsToggled" />
                             </controls:SettingsCard.ActionContent>
                         </controls:SettingsCard>
+
+                        <!-- Tarjeta de estado e instalación opcional x64 del driver Boot Camp para tecla Fn física -->
+                        <Border x:Name="BootCampFnCard"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="{StaticResource MKSCardCornerRadius}"
+                                Padding="{StaticResource MKSCardPadding}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Grid.Column="0" Glyph="{StaticResource MKSIconKeyboard}" FontSize="{StaticResource MKSSizeCardIcon}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock x:Name="FnDriverTitleText" Style="{StaticResource MKSCardTitleTextStyle}" VerticalAlignment="Center" />
+                                        <Border x:Name="FnDriverStatusBadge"
+                                                CornerRadius="{StaticResource MKSBadgeCornerRadius}"
+                                                Padding="8,2"
+                                                VerticalAlignment="Center">
+                                            <TextBlock x:Name="FnDriverStatusBadgeText" Style="{StaticResource MKSBadgeTextStyle}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock x:Name="FnDriverSubtitleText"
+                                               Style="{StaticResource MKSCardBodyTextStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <StackPanel x:Name="FnDriverActionsPanel" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <ProgressRing x:Name="FnDriverInstallProgressRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" VerticalAlignment="Center" />
+                                    <Button x:Name="InstallFnDriverFolderButton" Click="OnInstallFnDriverFolderClicked">
+                                        <TextBlock x:Name="InstallFnDriverFolderButtonText" TextWrapping="NoWrap" />
+                                    </Button>
+                                    <Button x:Name="InstallFnDriverZipButton" Style="{StaticResource AccentButtonStyle}" Click="OnInstallFnDriverZipClicked">
+                                        <TextBlock x:Name="InstallFnDriverZipButtonText" TextWrapping="NoWrap" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
                     </StackPanel>
 
                     <!-- PÁGINA 4: GUÍA WINDOWS <-> MAC -->
