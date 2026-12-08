@@ -46,6 +46,9 @@ namespace MagicKeyboardSuite.WinUI3.Services
     public sealed class BootCampDriverService
     {
         private const long MaxArchiveEntryBytes = 512L * 1024L * 1024L;
+        private const long MaxKernelPackageEntryBytes = 16L * 1024L * 1024L;
+        private const int ElevatedLayoutInstallTimeoutMs = 5 * 60 * 1000;
+        private const int ElevatedKernelInstallTimeoutMs = 10 * 60 * 1000;
         private const int MaxEmbeddedCabBytes = 256 * 1024 * 1024;
         private const long MaxLayoutDllBytes = 16L * 1024L * 1024L;
         private const long MinLayoutDllBytes = 2048L;
@@ -197,7 +200,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
                     {
                         return new BootCampImportResult(BootCampImportStatus.NotFound, 0);
                     }
-                    return InstallDriversElevated(foundDlls, tempDir, runId);
+                    return InstallDriversElevated(foundDlls, tempDir);
                 }
                 finally
                 {
@@ -242,7 +245,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
                     {
                         return new BootCampImportResult(BootCampImportStatus.NotFound, 0);
                     }
-                    return InstallDriversElevated(foundDlls, tempDir, runId);
+                    return InstallDriversElevated(foundDlls, tempDir);
                 }
                 finally
                 {
@@ -478,7 +481,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
             }
         }
 
-        private static BootCampImportResult InstallDriversElevated(Dictionary<string, string> dllFiles, string tempDir, string runId)
+        private static BootCampImportResult InstallDriversElevated(Dictionary<string, string> dllFiles, string tempDir)
         {
             string stageDir = Path.Combine(tempDir, "stage_dlls");
             Directory.CreateDirectory(stageDir);
@@ -508,9 +511,10 @@ namespace MagicKeyboardSuite.WinUI3.Services
             // vuelve a verificar tanto el SHA-256 exacto como la firma Authenticode antes de instalarlas en System32,
             // eliminando cualquier ventana de carrera TOCTOU en %TEMP% mientras el aviso UAC está en pantalla.
             var sb = new StringBuilder();
+            sb.AppendLine("param([Parameter(Mandatory = $true)][string]$SecureRoot)");
             sb.AppendLine("$ErrorActionPreference = 'Stop'");
             sb.AppendLine("$sys32 = Join-Path $env:SystemRoot 'System32'");
-            sb.AppendLine($"$secDir = Join-Path $env:SystemRoot 'Temp\\MKS_Stage_{runId}'");
+            sb.AppendLine("$secDir = Join-Path $SecureRoot 'stage'");
             sb.AppendLine("New-Item -ItemType Directory -Path $secDir -Force | Out-Null");
             sb.AppendLine("try {");
 
@@ -535,22 +539,71 @@ namespace MagicKeyboardSuite.WinUI3.Services
             sb.AppendLine("} finally {");
             sb.AppendLine("    Remove-Item -LiteralPath $secDir -Recurse -Force -ErrorAction SilentlyContinue");
             sb.AppendLine("}");
+            sb.AppendLine("exit 0");
 
             string scriptPath = Path.Combine(tempDir, "install_bootcamp_layouts.ps1");
-            byte[] scriptBytes = Encoding.UTF8.GetBytes(sb.ToString());
+            byte[] scriptBytes = EncodePowerShellScript(sb.ToString());
             File.WriteAllBytes(scriptPath, scriptBytes);
             string expectedScriptHash = Convert.ToHexString(SHA256.HashData(scriptBytes));
 
-            string escapedScriptPath = scriptPath.Replace("'", "''");
-            string bootstrapCmd =
-                "$ErrorActionPreference='Stop';" +
-                $"$secPs1=Join-Path $env:SystemRoot 'Temp\\MKS_{runId}.ps1';" +
-                $"Copy-Item -LiteralPath '{escapedScriptPath}' -Destination $secPs1 -Force;" +
-                "try{" +
-                $"if((Get-FileHash -LiteralPath $secPs1 -Algorithm SHA256).Hash -ne '{expectedScriptHash}'){{exit 3}};" +
-                "& $secPs1" +
-                "}finally{Remove-Item -LiteralPath $secPs1 -Force -ErrorAction SilentlyContinue}";
+            int? exitCode = RunElevatedScript(scriptPath, expectedScriptHash, ElevatedLayoutInstallTimeoutMs);
+            if (exitCode == 0)
+            {
+                return new BootCampImportResult(BootCampImportStatus.Success, verifiedDrivers.Count);
+            }
+            return new BootCampImportResult(BootCampImportStatus.NotFound, 0);
+        }
 
+        /// <summary>
+        /// Codifica un script .ps1 como UTF-8 con BOM. Windows PowerShell 5.1 interpreta los .ps1 sin BOM
+        /// con la página de códigos ANSI del sistema, lo que corrompe rutas de %TEMP% con caracteres no ASCII
+        /// (p. ej. «C:\Users\Núria») y textos como «Español / Català (Apple)» escritos en el registro.
+        /// El hash SHA-256 esperado debe calcularse sobre estos mismos bytes (BOM incluido).
+        /// </summary>
+        private static byte[] EncodePowerShellScript(string script)
+        {
+            var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+            byte[] preamble = encoding.GetPreamble();
+            byte[] body = encoding.GetBytes(script);
+            byte[] result = new byte[preamble.Length + body.Length];
+            Buffer.BlockCopy(preamble, 0, result, 0, preamble.Length);
+            Buffer.BlockCopy(body, 0, result, preamble.Length, body.Length);
+            return result;
+        }
+
+        /// <summary>
+        /// Construye el arranque elevado. El directorio seguro se crea DENTRO del proceso elevado con un nombre
+        /// aleatorio que no se conoce durante el aviso UAC y con una DACL protegida (solo SYSTEM y Administradores),
+        /// de modo que un proceso no elevado no puede crear de antemano ni modificar el script o los paquetes
+        /// entre la verificación del hash y su ejecución (C:\Windows\Temp permite crear archivos a usuarios estándar).
+        /// </summary>
+        private static string BuildSecureElevatedBootstrap(string scriptPath, string expectedScriptHash)
+        {
+            string escapedScriptPath = scriptPath.Replace("'", "''");
+            return
+                "$ErrorActionPreference='Stop';" +
+                "$mksRoot=Join-Path $env:SystemRoot ('Temp\\MKS_'+[guid]::NewGuid().ToString('N'));" +
+                "if(Test-Path -LiteralPath $mksRoot){exit 4};" +
+                "$mksAcl=New-Object System.Security.AccessControl.DirectorySecurity;" +
+                "$mksAcl.SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)');" +
+                "[void][System.IO.Directory]::CreateDirectory($mksRoot,$mksAcl);" +
+                "try{" +
+                "$secPs1=Join-Path $mksRoot 'install.ps1';" +
+                $"Copy-Item -LiteralPath '{escapedScriptPath}' -Destination $secPs1;" +
+                $"if((Get-FileHash -LiteralPath $secPs1 -Algorithm SHA256).Hash -ne '{expectedScriptHash}'){{exit 3}};" +
+                "& $secPs1 -SecureRoot $mksRoot;" +
+                "exit $LASTEXITCODE" +
+                "}finally{Remove-Item -LiteralPath $mksRoot -Recurse -Force -ErrorAction SilentlyContinue}";
+        }
+
+        /// <summary>
+        /// Lanza el script verificado con elevación UAC. Devuelve el código de salida, o null si el usuario
+        /// cancela el aviso UAC, el proceso no arranca o se supera el tiempo de espera (sin leer ExitCode,
+        /// que lanzaría InvalidOperationException si el proceso sigue vivo).
+        /// </summary>
+        private static int? RunElevatedScript(string scriptPath, string expectedScriptHash, int timeoutMs)
+        {
+            string bootstrapCmd = BuildSecureElevatedBootstrap(scriptPath, expectedScriptHash);
             string encodedBootstrap = Convert.ToBase64String(Encoding.Unicode.GetBytes(bootstrapCmd));
 
             var psi = new ProcessStartInfo
@@ -561,13 +614,18 @@ namespace MagicKeyboardSuite.WinUI3.Services
                 UseShellExecute = true
             };
 
-            using var proc = Process.Start(psi);
-            proc?.WaitForExit(30000);
-            if (proc != null && proc.ExitCode == 0)
+            try
             {
-                return new BootCampImportResult(BootCampImportStatus.Success, verifiedDrivers.Count);
+                using var proc = Process.Start(psi);
+                if (proc == null) return null;
+                if (!proc.WaitForExit(timeoutMs)) return null;
+                return proc.ExitCode;
             }
-            return new BootCampImportResult(BootCampImportStatus.NotFound, 0);
+            catch
+            {
+                // Win32Exception 1223 = el usuario canceló el aviso UAC.
+                return null;
+            }
         }
 
         public Task<BootCampKernelInstallResult> ImportKernelDriversFromFolderAsync(string rootFolder)
@@ -584,7 +642,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
                 Directory.CreateDirectory(tempDir);
                 try
                 {
-                    return StageVerifyAndInstallKernelDrivers(rootFolder, tempDir, runId);
+                    return StageVerifyAndInstallKernelDrivers(rootFolder, tempDir);
                 }
                 finally
                 {
@@ -635,19 +693,29 @@ namespace MagicKeyboardSuite.WinUI3.Services
 
                         foreach (KernelDriverPackageSpec spec in KernelDriverPackages)
                         {
-                            Dictionary<string, ZipArchiveEntry>? matchingFolder = entriesByFolder.Values.FirstOrDefault(map =>
-                                map.ContainsKey(spec.InfName) &&
-                                map.ContainsKey(spec.CatName) &&
-                                map.ContainsKey(spec.SysName));
+                            // Una misma .zip puede contener el paquete en carpetas x86 y x64 con nombres idénticos
+                            // (p. ej. Keymagic2.*): se extraen todos los candidatos (x64 primero) y la verificación
+                            // posterior se queda con el primero que sea realmente x64 y esté firmado.
+                            var candidateFolders = entriesByFolder
+                                .Where(kv =>
+                                    kv.Value.ContainsKey(spec.InfName) &&
+                                    kv.Value.ContainsKey(spec.CatName) &&
+                                    kv.Value.ContainsKey(spec.SysName))
+                                .OrderByDescending(kv => LooksLikeX64Folder(kv.Key))
+                                .Select(kv => kv.Value)
+                                .ToList();
 
-                            if (matchingFolder == null) continue;
-
-                            string pkgDir = Path.Combine(zipExtractDir, spec.PackageKey);
+                            for (int candidateIndex = 0; candidateIndex < candidateFolders.Count; candidateIndex++)
+                            {
+                            Dictionary<string, ZipArchiveEntry> matchingFolder = candidateFolders[candidateIndex];
+                            string pkgDir = Path.Combine(zipExtractDir, spec.PackageKey, candidateIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
                             Directory.CreateDirectory(pkgDir);
                             string fullPkgDir = Path.GetFullPath(pkgDir) + Path.DirectorySeparatorChar;
 
                             foreach (var kv in matchingFolder)
                             {
+                                if (kv.Value.Length > MaxKernelPackageEntryBytes) continue;
+
                                 string safeName = Path.GetFileName(kv.Key);
                                 bool isCore =
                                     string.Equals(safeName, spec.InfName, StringComparison.OrdinalIgnoreCase) ||
@@ -665,6 +733,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
                                 }
                                 kv.Value.ExtractToFile(destPath, overwrite: true);
                             }
+                            }
                         }
                     }
                     catch
@@ -672,7 +741,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
                         return new BootCampKernelInstallResult(BootCampKernelInstallStatus.NotFound, 0);
                     }
 
-                    return StageVerifyAndInstallKernelDrivers(zipExtractDir, tempDir, runId);
+                    return StageVerifyAndInstallKernelDrivers(zipExtractDir, tempDir);
                 }
                 finally
                 {
@@ -681,7 +750,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
             });
         }
 
-        private static BootCampKernelInstallResult StageVerifyAndInstallKernelDrivers(string searchRoot, string tempDir, string runId)
+        private static BootCampKernelInstallResult StageVerifyAndInstallKernelDrivers(string searchRoot, string tempDir)
         {
             var filesByDir = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
             foreach (string file in EnumerateFilesSafe(searchRoot))
@@ -705,16 +774,53 @@ namespace MagicKeyboardSuite.WinUI3.Services
             Directory.CreateDirectory(stageRoot);
 
             var verifiedPackages = new List<VerifiedKernelPackage>();
+            bool anyCandidateRejected = false;
             foreach (KernelDriverPackageSpec spec in KernelDriverPackages)
             {
-                Dictionary<string, string>? matchingDir = filesByDir.Values.FirstOrDefault(map =>
-                    map.ContainsKey(spec.InfName) &&
-                    map.ContainsKey(spec.CatName) &&
-                    map.ContainsKey(spec.SysName));
+                var candidates = filesByDir
+                    .Where(kv =>
+                        kv.Value.ContainsKey(spec.InfName) &&
+                        kv.Value.ContainsKey(spec.CatName) &&
+                        kv.Value.ContainsKey(spec.SysName))
+                    .OrderByDescending(kv => LooksLikeX64Folder(kv.Key))
+                    .Select(kv => kv.Value)
+                    .ToList();
 
-                if (matchingDir == null) continue;
+                for (int candidateIndex = 0; candidateIndex < candidates.Count; candidateIndex++)
+                {
+                    string pkgStageDir = Path.Combine(stageRoot, spec.PackageKey, candidateIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    VerifiedKernelPackage? verified = TryStageKernelPackage(spec, candidates[candidateIndex], pkgStageDir);
+                    if (verified != null)
+                    {
+                        verifiedPackages.Add(verified);
+                        break;
+                    }
+                    anyCandidateRejected = true;
+                }
+            }
 
-                string pkgStageDir = Path.Combine(stageRoot, spec.PackageKey);
+            if (verifiedPackages.Count == 0)
+            {
+                return new BootCampKernelInstallResult(
+                    anyCandidateRejected ? BootCampKernelInstallStatus.InvalidSignature : BootCampKernelInstallStatus.NotFound,
+                    0);
+            }
+
+            return InstallKernelDriversElevated(verifiedPackages, tempDir);
+        }
+
+        /// <summary>
+        /// Copia y verifica un paquete candidato (INF esperado, catálogo WHQL/Apple, .sys x64 y DLL de disposición
+        /// firmadas). Devuelve null si cualquier comprobación falla o si hay un error de E/S, para que se pruebe
+        /// el siguiente candidato en lugar de abortar toda la instalación.
+        /// </summary>
+        private static VerifiedKernelPackage? TryStageKernelPackage(
+            KernelDriverPackageSpec spec,
+            Dictionary<string, string> matchingDir,
+            string pkgStageDir)
+        {
+            try
+            {
                 Directory.CreateDirectory(pkgStageDir);
 
                 string stagedInf = Path.Combine(pkgStageDir, spec.InfName);
@@ -729,7 +835,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
                     !VerifyTrustedWhqlCatalog(stagedCat) ||
                     !VerifyX64PeBinary(stagedSys))
                 {
-                    return new BootCampKernelInstallResult(BootCampKernelInstallStatus.InvalidSignature, 0);
+                    return null;
                 }
 
                 var stagedFiles = new List<StagedKernelFile>
@@ -747,21 +853,23 @@ namespace MagicKeyboardSuite.WinUI3.Services
                         File.Copy(srcDll, stagedDll, overwrite: true);
                         if (!VerifyTrustedLayoutDll(stagedDll, out string dllSha256))
                         {
-                            return new BootCampKernelInstallResult(BootCampKernelInstallStatus.InvalidSignature, 0);
+                            return null;
                         }
                         stagedFiles.Add(new StagedKernelFile(dllName, stagedDll, dllSha256));
                     }
                 }
 
-                verifiedPackages.Add(new VerifiedKernelPackage(spec, spec.InfName, spec.CatName, stagedFiles));
+                return new VerifiedKernelPackage(spec, spec.InfName, spec.CatName, stagedFiles);
             }
-
-            if (verifiedPackages.Count == 0)
+            catch
             {
-                return new BootCampKernelInstallResult(BootCampKernelInstallStatus.NotFound, 0);
+                return null;
             }
+        }
 
-            return InstallKernelDriversElevated(verifiedPackages, tempDir, runId);
+        private static bool LooksLikeX64Folder(string folderPath)
+        {
+            return Regex.IsMatch(folderPath ?? "", @"(^|[\\/_\-\s])(x64|amd64|win64|64)([\\/_\-\s]|$)", RegexOptions.IgnoreCase);
         }
 
         private static bool VerifyExpectedInf(string infPath, string expectedCatName, string expectedSysName)
@@ -897,14 +1005,14 @@ namespace MagicKeyboardSuite.WinUI3.Services
 
         private static BootCampKernelInstallResult InstallKernelDriversElevated(
             IReadOnlyList<VerifiedKernelPackage> packages,
-            string tempDir,
-            string runId)
+            string tempDir)
         {
             string logPath = Path.Combine(tempDir, "pnputil_install.log");
             string logPathEsc = logPath.Replace("'", "''");
             var sb = new StringBuilder();
+            sb.AppendLine("param([Parameter(Mandatory = $true)][string]$SecureRoot)");
             sb.AppendLine("$ErrorActionPreference = 'Stop'");
-            sb.AppendLine($"$secDir = Join-Path $env:SystemRoot 'Temp\\MKS_KDrv_{runId}'");
+            sb.AppendLine("$secDir = Join-Path $SecureRoot 'kdrv'");
             sb.AppendLine("$pnputil = Join-Path $env:SystemRoot 'System32\\pnputil.exe'");
             sb.AppendLine($"$logFile = '{logPathEsc}'");
             sb.AppendLine("New-Item -ItemType Directory -Path $secDir -Force | Out-Null");
@@ -959,47 +1067,22 @@ namespace MagicKeyboardSuite.WinUI3.Services
             sb.AppendLine("exit 0");
 
             string scriptPath = Path.Combine(tempDir, "install_bootcamp_kernel.ps1");
-            byte[] scriptBytes = Encoding.UTF8.GetBytes(sb.ToString());
+            byte[] scriptBytes = EncodePowerShellScript(sb.ToString());
             File.WriteAllBytes(scriptPath, scriptBytes);
             string expectedScriptHash = Convert.ToHexString(SHA256.HashData(scriptBytes));
 
-            string escapedScriptPath = scriptPath.Replace("'", "''");
-            string bootstrapCmd =
-                "$ErrorActionPreference='Stop';" +
-                $"$secPs1=Join-Path $env:SystemRoot 'Temp\\MKS_KDrv_{runId}.ps1';" +
-                $"Copy-Item -LiteralPath '{escapedScriptPath}' -Destination $secPs1 -Force;" +
-                "try{" +
-                $"if((Get-FileHash -LiteralPath $secPs1 -Algorithm SHA256).Hash -ne '{expectedScriptHash}'){{exit 3}};" +
-                "& $secPs1;" +
-                "exit $LASTEXITCODE" +
-                "}finally{Remove-Item -LiteralPath $secPs1 -Force -ErrorAction SilentlyContinue}";
-
-            string encodedBootstrap = Convert.ToBase64String(Encoding.Unicode.GetBytes(bootstrapCmd));
-
-            var psi = new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {encodedBootstrap}",
-                Verb = "runas",
-                UseShellExecute = true
-            };
-
             try
             {
-                using var proc = Process.Start(psi);
-                proc?.WaitForExit(60000);
-                if (proc != null && proc.ExitCode == 0)
+                // pnputil /install puede tardar bastante (enumeración PnP, punto de restauración): margen amplio.
+                int? exitCode = RunElevatedScript(scriptPath, expectedScriptHash, ElevatedKernelInstallTimeoutMs);
+                if (exitCode == 0)
                 {
                     return new BootCampKernelInstallResult(BootCampKernelInstallStatus.Success, packages.Count, RebootRequired: false);
                 }
-                if (proc != null && proc.ExitCode == 3010)
+                if (exitCode == 3010)
                 {
                     return new BootCampKernelInstallResult(BootCampKernelInstallStatus.Success, packages.Count, RebootRequired: true);
                 }
-                return new BootCampKernelInstallResult(BootCampKernelInstallStatus.InstallFailed, 0);
-            }
-            catch
-            {
                 return new BootCampKernelInstallResult(BootCampKernelInstallStatus.InstallFailed, 0);
             }
             finally

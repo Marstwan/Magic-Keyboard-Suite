@@ -387,7 +387,10 @@ namespace MagicKeyboardSuite.Shared
             if (rwHandle != null)
             {
                 uint fnVal = mediaKeysDefault ? 1u : 0u;
-                DeviceIoControlIn(rwHandle, IoctlSetOsxFnBehavior, ref fnVal, sizeof(uint), IntPtr.Zero, 0u, out _, IntPtr.Zero);
+                if (!DeviceIoControlIn(rwHandle, IoctlSetOsxFnBehavior, ref fnVal, sizeof(uint), IntPtr.Zero, 0u, out _, IntPtr.Zero))
+                {
+                    anyWriteFailed = true;
+                }
 
                 uint brightVal = enableHidBrightness ? 1u : 0u;
                 if (DeviceIoControlIn(rwHandle, IoctlSetHidBrightness, ref brightVal, sizeof(uint), IntPtr.Zero, 0u, out _, IntPtr.Zero))

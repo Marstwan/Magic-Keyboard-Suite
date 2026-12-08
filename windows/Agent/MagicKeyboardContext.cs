@@ -388,7 +388,7 @@ namespace MagicKeyboardSuite
                 if (expected != BootCampKeyboardDriverKind.None && !_bootCampStatus.IsDriverActive(expected))
                 {
                     long nowProbeTicks = DateTime.UtcNow.Ticks;
-                    if (nowProbeTicks - _lastBootCampProbeTicks > TimeSpan.FromSeconds(3).Ticks)
+                    if (nowProbeTicks - _lastBootCampProbeTicks > TimeSpan.FromSeconds(30).Ticks)
                     {
                         SyncBootCampKeyboardDriver();
                     }

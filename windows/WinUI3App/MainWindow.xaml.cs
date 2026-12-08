@@ -792,6 +792,10 @@ namespace MagicKeyboardSuite.WinUI3
             {
                 installResult = await installFunc();
             }
+            catch
+            {
+                installResult = new BootCampKernelInstallResult(BootCampKernelInstallStatus.InstallFailed, 0);
+            }
             finally
             {
                 _isInstallingKernelDriver = false;
