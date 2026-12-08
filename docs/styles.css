@@ -545,7 +545,14 @@ summary:focus-visible {
 }
 
 .bootcamp-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   flex-shrink: 0;
+}
+
+.bootcamp-actions .btn {
+  width: 100%;
 }
 
 /* Collapsible Build From Source */

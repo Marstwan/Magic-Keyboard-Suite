@@ -13,7 +13,7 @@
   <a href="README.ca.md">Català</a> •
   <strong>Español</strong> •
   <a href="CONTRIBUTING.md">Contributing</a> •
-  <a href="SECURITY.md">Security</a> •
+  <a href="SECURITY.es.md">Security</a> •
   <a href="LICENSE">GPLv3</a>
 </p>
 
@@ -69,19 +69,24 @@ En Windows, un agente ligero en segundo plano (`WH_KEYBOARD_LL` + `RawInput`) ap
 ### Limitaciones conocidas en Windows
 
 - **Tecla `Fn` física:** Windows bloquea la tecla `Fn` física del Magic Keyboard en modo usuario puro sin un controlador de núcleo (kernel):
-  - **100 % en modo usuario (USB y Bluetooth, x64 y ARM64):** Todo funciona de serie sin drivers de kernel. Activa **Usar `Option (⌥)` derecho como tecla `Fn`** en *Atajos y multimedia* para usar `Fn` (`Supr`, navegación y `F1–F12`) manteniendo los símbolos de tercer nivel en `Option` izquierda.
-  - **Coexistencia con drivers de teclado Boot Camp (Windows x64, opcional):** Si los drivers oficiales WHQL de Apple (`KeyMagic2` / `KeyMagic`) están activos o los instalas en x64 desde tu paquete Boot Camp en *Atajos y multimedia*, el agente se sincroniza automáticamente sin privilegios de Administrador (`OSXFnBehavior` + brillo HID nativo en `F1`/`F2`, manteniendo `F3–F5` en modo usuario) y evita conflictos entre atajos.
+  - **100 % en modo usuario (USB y Bluetooth, x64 y ARM64):** Todo funciona de serie sin drivers de kernel (incluidos los modelos Touch ID / USB-C 2021+ y Windows ARM64). Activa **Usar `Option (⌥)` derecho como tecla `Fn`** en *Atajos y multimedia* para usar `Fn` (`Supr`, navegación y `F1–F12`) manteniendo los símbolos de tercer nivel en `Option` izquierda.
+  - **Coexistencia con drivers de teclado Boot Camp (Windows x64, opcional):** En Magic Keyboard 2 (`A1644`), teclado numérico / iMac Pro (`A1843`) y modelos anteriores a 2015, puedes instalar opcionalmente los drivers WHQL oficiales de Apple (`KeyMagic2` / `KeyMagic`) en *Atajos y multimedia*. El agente se sincroniza automáticamente sin privilegios de Administrador (`OSXFnBehavior` + brillo HID nativo en `F1`/`F2`, manteniendo `F3–F5` en modo usuario) y evita conflictos entre atajos.
 - **Ventanas de Administrador (UIPI):** Cuando el agente se ejecuta sin privilegios de Administrador y una ventana elevada está en primer plano, Windows bloquea `SendInput` por UIPI. En ese caso, el agente deja pasar las teclas físicas de forma transparente para no bloquear la escritura.
 
 ---
 
-## Disposiciones oficiales de Apple en Windows (drivers de Boot Camp)
+## Disposiciones oficiales de Apple y tecla `Fn` física en Windows (Boot Camp)
 
-En **macOS** las 17 disposiciones ya vienen incluidas de serie. En **Windows**, el cambio por Bluetooth, los atajos `⌘` y el intercambio ISO funcionan desde el primer segundo usando las disposiciones estándar de Windows como respaldo. Para tener **exactamente el 100 % de la serigrafía oficial de Apple** (por ejemplo el punto volado `·` en `Mayús + 3` y todos los caracteres terciarios exactos), conviene importar las librerías oficiales de **Boot Camp** (no se redistribuyen en el repositorio por ser software propietario de Apple):
+En **macOS** las 17 disposiciones ya vienen incluidas de serie. En **Windows**, el cambio por Bluetooth, los atajos `⌘` y el intercambio ISO funcionan desde el primer segundo usando las disposiciones estándar de Windows como respaldo. Para tener **exactamente el 100 % de la serigrafía oficial de Apple** (por ejemplo el punto volado `·` en `Mayús + 3` y todos los caracteres terciarios exactos) o habilitar la **tecla `Fn` física en x64 (`A1644` / `A1843`)**, importa los paquetes oficiales de **Boot Camp** (no se redistribuyen en el repositorio por ser software propietario de Apple):
 
-1. Descarga el paquete `.zip` oficial de **Boot Camp Support Software** directamente desde Soporte de Apple: **[support.apple.com/106378](https://support.apple.com/106378)** *(también puedes obtener la carpeta desde el Asistente Boot Camp en un Mac Intel o con [Brigadier](https://github.com/timsutton/brigadier))*.
-2. **Importante:** **No descomprimas ni ejecutes el `setup.exe` de Boot Camp** en un PC normal con Windows (ese instalador completo es solo para ordenadores Mac).
-3. Abre **Magic Keyboard Suite** en Windows (en la pantalla de bienvenida o en la pestaña *Disposición e idioma*), pulsa **«Elegir .zip…»** (o **«Elegir carpeta…»** si ya lo has descomprimido) y selecciona el paquete: la aplicación extraerá únicamente las 17 librerías de teclado (`*A.dll`), verificará su firma digital Authenticode oficial de Apple/Microsoft y las instalará en segundos.
+- **17 disposiciones oficiales de Apple (y `Keymagic64.inf` para modelos anteriores a 2015):** Descarga el paquete `.zip` oficial de **Boot Camp Support Software 5.1** directamente desde Soporte de Apple: **[support.apple.com/106378](https://support.apple.com/106378)**.
+- **Tecla `Fn` física para Magic Keyboard 2 (`A1644`) y Numeric Keypad / iMac Pro (`A1843`) (`Keymagic2.inf`, Boot Camp 6.x):** El `.zip` 5.1 antiguo de Apple no incluye `Keymagic2.inf`. Obtén un paquete Boot Camp 6.x desde el **Asistente Boot Camp** en un Mac Intel o directamente desde los servidores oficiales de actualizaciones de Apple en Windows usando **[Brigadier](https://github.com/timsutton/brigadier)**:
+  ```powershell
+  brigadier.exe --model iMacPro1,1
+  ```
+  Después selecciona la carpeta descargada en *Atajos y multimedia* (para el driver WHQL de `Fn`) y/o en *Disposición e idioma* (para las 17 disposiciones). Los teclados Touch ID y USB-C (2021+) y Windows ARM64 siguen funcionando al 100 % en modo usuario sin drivers de kernel.
+- **Importante:** **No ejecutes el `setup.exe` de Boot Camp** en un PC normal con Windows (ese instalador completo es solo para ordenadores Mac). Abre **Magic Keyboard Suite** y pulsa **«Elegir .zip…»** o **«Elegir carpeta…»**; la aplicación extraerá y verificará únicamente los archivos de teclado firmados por Apple/Microsoft.
+- **Desinstalación limpia:** Tanto las 17 disposiciones de Apple (*Disposición e idioma*) como el controlador de kernel `Fn` opcional de Boot Camp (*Atajos y multimedia*) se pueden **desinstalar limpiamente en cualquier momento** desde la propia aplicación.
 
 <details>
 <summary>Disposiciones de teclado Apple compatibles (17)</summary>

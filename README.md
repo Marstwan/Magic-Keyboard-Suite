@@ -69,19 +69,24 @@ On Windows, a lightweight background agent (`WH_KEYBOARD_LL` + `RawInput`) appli
 ### Known Windows limitations
 
 - **Physical `Fn` key:** Windows blocks the Magic Keyboard's physical `Fn` key in pure user mode without a kernel driver:
-  - **100% user mode (USB & Bluetooth, x64 & ARM64):** Everything works out of the box without kernel drivers. Enable **Use Right Option (`⌥`) as `Fn` key** in *Shortcuts & media* to get full `Fn` functionality (`Delete`, navigation, and `F1–F12`), while third-level symbols remain on Left `Option`.
-  - **Boot Camp kernel driver coexistence (Windows x64, optional):** If Apple's official WHQL keyboard drivers (`KeyMagic2` / `KeyMagic`) are already active or installed on x64 from your Boot Camp package in *Shortcuts & media*, the agent automatically synchronizes with them without administrator privileges (syncing `OSXFnBehavior` and enabling native HID display brightness on `F1`/`F2`, while keeping `F3–F5` in user mode) and avoids key collisions.
+  - **100% user mode (USB & Bluetooth, x64 & ARM64):** Everything works out of the box without kernel drivers (including 2021+ Touch ID / USB-C models and Windows ARM64). Enable **Use Right Option (`⌥`) as `Fn` key** in *Shortcuts & media* to get full `Fn` functionality (`Delete`, navigation, and `F1–F12`), while third-level symbols remain on Left `Option`.
+  - **Boot Camp kernel driver coexistence (Windows x64, optional):** On Magic Keyboard 2 (`A1644`), iMac Pro / Numeric Keypad (`A1843`), and legacy pre-2015 models, you can optionally install Apple's WHQL-signed keyboard drivers (`KeyMagic2` / `KeyMagic`) in *Shortcuts & media*. The agent automatically synchronizes with them without administrator privileges (syncing `OSXFnBehavior` and enabling native HID display brightness on `F1`/`F2`, while keeping `F3–F5` in user mode) and avoids key collisions.
 - **Administrator / elevated windows (UIPI):** When the background agent runs without Administrator privileges and an elevated window is focused, Windows blocks `SendInput` via UIPI. In that case, the agent transparently passes physical keystrokes through instead of swallowing them.
 
 ---
 
-## Official Apple keyboard layouts on Windows (Boot Camp drivers)
+## Official Apple keyboard layouts & physical `Fn` drivers on Windows (Boot Camp)
 
-On **macOS**, all 17 Apple layouts are built into the OS. On **Windows**, Bluetooth handover, `⌘` shortcuts, and ISO key swapping work right out of the box using Windows' built-in layouts as a fallback. To get **100% keycap-accurate Apple mappings** (for example, the Catalan middle dot `·` on `Shift + 3` and every exact `Option` symbol), import Apple's official **Boot Camp** keyboard layout DLLs (not bundled in this repository because they are proprietary Apple software):
+On **macOS**, all 17 Apple layouts are built into the OS. On **Windows**, Bluetooth handover, `⌘` shortcuts, and ISO key swapping work right out of the box using Windows' built-in layouts as a fallback. To get **100% keycap-accurate Apple mappings** (for example, the Catalan middle dot `·` on `Shift + 3` and every exact `Option` symbol) or to enable the **physical `Fn` key on x64 (`A1644` / `A1843`)**, import Apple's official **Boot Camp** packages (never bundled in this repository because they are proprietary Apple software):
 
-1. Download the official **Boot Camp Support Software** `.zip` package directly from Apple Support: **[support.apple.com/106378](https://support.apple.com/106378)** *(alternatively, obtain a Boot Camp folder via Boot Camp Assistant on an Intel Mac or [Brigadier](https://github.com/timsutton/brigadier))*.
-2. **Important:** **Do NOT unzip or run Boot Camp's `setup.exe`** on a standard Windows PC (that full installer is meant only for Mac hardware).
-3. Open **Magic Keyboard Suite** on Windows (during initial onboarding or in the *Layout & language* tab), click **“Select .zip…”** (or **“Select folder…”** if already extracted), and pick the downloaded package: the app extracts only the 17 keyboard layout files (`*A.dll`), verifies their official Apple/Microsoft Authenticode digital signature, and registers them in seconds.
+- **17 official Apple keyboard layouts (and legacy pre-2015 `Keymagic64.inf`):** Download the official **Boot Camp Support Software 5.1** `.zip` directly from Apple Support: **[support.apple.com/106378](https://support.apple.com/106378)**.
+- **Physical `Fn` key for Magic Keyboard 2 (`A1644`) & Numeric Keypad / iMac Pro (`A1843`) (`Keymagic2.inf`, Boot Camp 6.x):** Apple's older 5.1 `.zip` does not include `Keymagic2.inf`. Obtain a Boot Camp 6.x package either via **Boot Camp Assistant** on an Intel Mac or directly from Apple's official Software Update servers on Windows using **[Brigadier](https://github.com/timsutton/brigadier)**:
+  ```powershell
+  brigadier.exe --model iMacPro1,1
+  ```
+  Then pick the downloaded folder in *Shortcuts & media* (for the WHQL `Fn` driver) and/or *Layout & language* (for the 17 layouts). Note that 2021+ Touch ID / USB-C keyboards and Windows ARM64 run 100% in user mode without kernel drivers.
+- **Important:** **Do NOT run Boot Camp's `setup.exe`** on a standard Windows PC (that full installer is meant only for Mac hardware). Open **Magic Keyboard Suite**, click **“Select .zip…”** or **“Select folder…”**; the app extracts and validates only the signed Apple/Microsoft keyboard files.
+- **Clean uninstallation:** Both the 17 Apple layouts (in *Layout & language*) and the optional Boot Camp `Fn` kernel driver (in *Shortcuts & media*) can be **uninstalled cleanly at any time** directly from the app.
 
 <details>
 <summary>Supported Apple keyboard layouts (17)</summary>
