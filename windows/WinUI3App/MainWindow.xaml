@@ -255,6 +255,11 @@
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
 
+                        <InfoBar x:Name="ShortcutsStatusInfoBar"
+                                 IsOpen="False"
+                                 IsClosable="True"
+                                 Severity="Informational" />
+
                         <controls:SettingsCard x:Name="ShortcutsModifiersCard" Glyph="{StaticResource MKSIconCommand}">
                             <controls:SettingsCard.ActionContent>
                                 <ComboBox x:Name="ModifierModeComboBox"

@@ -161,12 +161,26 @@ namespace MagicKeyboardSuite.WinUI3.Services
                 if (km2 != null) return true;
 
                 using var km1 = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\KeyMagic", false);
-                return km1 != null;
+                if (km1 != null) return true;
             }
             catch
             {
-                return false;
             }
+
+            try
+            {
+                string fileRepo = Path.Combine(Environment.SystemDirectory, "DriverStore", "FileRepository");
+                if (Directory.Exists(fileRepo) &&
+                    Directory.EnumerateDirectories(fileRepo, "keymagic*.inf_*").Any())
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+            }
+
+            return false;
         }
 
         public Task<BootCampImportResult> ImportFromFolderAsync(string rootFolder)
@@ -865,15 +879,34 @@ namespace MagicKeyboardSuite.WinUI3.Services
             return Convert.ToHexString(sha.ComputeHash(fs));
         }
 
+        private static void PersistKernelInstallLog(string sourceLogPath)
+        {
+            try
+            {
+                if (!File.Exists(sourceLogPath)) return;
+                string appDataDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "MagicKeyboardSuite");
+                Directory.CreateDirectory(appDataDir);
+                File.Copy(sourceLogPath, Path.Combine(appDataDir, "bootcamp-driver-install.log"), overwrite: true);
+            }
+            catch
+            {
+            }
+        }
+
         private static BootCampKernelInstallResult InstallKernelDriversElevated(
             IReadOnlyList<VerifiedKernelPackage> packages,
             string tempDir,
             string runId)
         {
+            string logPath = Path.Combine(tempDir, "pnputil_install.log");
+            string logPathEsc = logPath.Replace("'", "''");
             var sb = new StringBuilder();
             sb.AppendLine("$ErrorActionPreference = 'Stop'");
             sb.AppendLine($"$secDir = Join-Path $env:SystemRoot 'Temp\\MKS_KDrv_{runId}'");
             sb.AppendLine("$pnputil = Join-Path $env:SystemRoot 'System32\\pnputil.exe'");
+            sb.AppendLine($"$logFile = '{logPathEsc}'");
             sb.AppendLine("New-Item -ItemType Directory -Path $secDir -Force | Out-Null");
             sb.AppendLine("$rebootRequired = $false");
             sb.AppendLine("try {");
@@ -903,11 +936,12 @@ namespace MagicKeyboardSuite.WinUI3.Services
                 sb.AppendLine("    $prevEap = $ErrorActionPreference");
                 sb.AppendLine("    $ErrorActionPreference = 'Continue'");
                 sb.AppendLine("    try {");
-                sb.AppendLine("        & $pnputil /add-driver $secInf /install | Out-Null");
+                sb.AppendLine("        $pnpOut = (& $pnputil /add-driver $secInf /install 2>&1 | Out-String)");
                 sb.AppendLine("        $pnpExit = $LASTEXITCODE");
                 sb.AppendLine("    } finally {");
                 sb.AppendLine("        $ErrorActionPreference = $prevEap");
                 sb.AppendLine("    }");
+                sb.AppendLine($"    Add-Content -LiteralPath $logFile -Value \"[{pkg.Spec.PackageKey}] exit=$pnpExit`n$pnpOut\" -Encoding UTF8 -ErrorAction SilentlyContinue");
                 sb.AppendLine("    if ($pnpExit -eq 3010) {");
                 sb.AppendLine("        $rebootRequired = $true");
                 sb.AppendLine("    } elseif ($pnpExit -ne 0 -and $pnpExit -ne 259) {");
@@ -915,6 +949,9 @@ namespace MagicKeyboardSuite.WinUI3.Services
                 sb.AppendLine("    }");
             }
 
+            sb.AppendLine("} catch {");
+            sb.AppendLine("    Add-Content -LiteralPath $logFile -Value (\"[ERROR] \" + $_.Exception.Message) -Encoding UTF8 -ErrorAction SilentlyContinue");
+            sb.AppendLine("    throw");
             sb.AppendLine("} finally {");
             sb.AppendLine("    Remove-Item -LiteralPath $secDir -Recurse -Force -ErrorAction SilentlyContinue");
             sb.AppendLine("}");
@@ -964,6 +1001,10 @@ namespace MagicKeyboardSuite.WinUI3.Services
             catch
             {
                 return new BootCampKernelInstallResult(BootCampKernelInstallStatus.InstallFailed, 0);
+            }
+            finally
+            {
+                PersistKernelInstallLog(logPath);
             }
         }
 
