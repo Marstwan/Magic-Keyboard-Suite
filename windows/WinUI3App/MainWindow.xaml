@@ -163,6 +163,11 @@
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
 
+                        <InfoBar x:Name="LayoutStatusInfoBar"
+                                 IsOpen="False"
+                                 IsClosable="True"
+                                 Severity="Informational" />
+
                         <!-- Tarjeta especial con badge de estado para drivers Boot Camp -->
                         <Border x:Name="BootCampDriversCard"
                                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
@@ -170,29 +175,36 @@
                                 BorderThickness="1"
                                 CornerRadius="{StaticResource MKSCardCornerRadius}"
                                 Padding="{StaticResource MKSCardPadding}">
-                            <Grid ColumnSpacing="16">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <FontIcon Grid.Column="0" Glyph="{StaticResource MKSIconKeyboard}" FontSize="{StaticResource MKSSizeCardIcon}" VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock x:Name="DriversTitleText" Style="{StaticResource MKSCardTitleTextStyle}" VerticalAlignment="Center" />
-                                        <Border x:Name="DriversStatusBadge"
-                                                CornerRadius="{StaticResource MKSBadgeCornerRadius}"
-                                                Padding="8,2"
-                                                VerticalAlignment="Center">
-                                            <TextBlock x:Name="DriversStatusBadgeText" Style="{StaticResource MKSBadgeTextStyle}" />
-                                        </Border>
+                            <StackPanel Spacing="12">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Grid.Column="0" Glyph="{StaticResource MKSIconKeyboard}" FontSize="{StaticResource MKSSizeCardIcon}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock x:Name="DriversTitleText" Style="{StaticResource MKSCardTitleTextStyle}" VerticalAlignment="Center" />
+                                            <Border x:Name="DriversStatusBadge"
+                                                    CornerRadius="{StaticResource MKSBadgeCornerRadius}"
+                                                    Padding="8,2"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock x:Name="DriversStatusBadgeText" Style="{StaticResource MKSBadgeTextStyle}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock x:Name="DriversSubtitleText"
+                                                   Style="{StaticResource MKSCardBodyTextStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
-                                    <TextBlock x:Name="DriversSubtitleText"
-                                               Style="{StaticResource MKSCardBodyTextStyle}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
                                     <ProgressRing x:Name="DriversInstallProgressRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" VerticalAlignment="Center" />
+                                    <Button x:Name="UninstallDriversButton" Click="OnUninstallDriversClicked" Visibility="Collapsed">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="{StaticResource MKSIconUninstall}" FontSize="14" />
+                                            <TextBlock x:Name="UninstallDriversButtonText" TextWrapping="NoWrap" />
+                                        </StackPanel>
+                                    </Button>
                                     <Button x:Name="SelectDriversFolderButton" Click="OnSelectDriversFolderClicked">
                                         <TextBlock x:Name="SelectDriversFolderButtonText" TextWrapping="NoWrap" />
                                     </Button>
@@ -200,7 +212,7 @@
                                         <TextBlock x:Name="SelectDriversZipButtonText" TextWrapping="NoWrap" />
                                     </Button>
                                 </StackPanel>
-                            </Grid>
+                            </StackPanel>
                         </Border>
 
                         <controls:SettingsCard x:Name="LayoutActiveCard" Glyph="{StaticResource MKSIconGlobe}">
@@ -294,29 +306,36 @@
                                 BorderThickness="1"
                                 CornerRadius="{StaticResource MKSCardCornerRadius}"
                                 Padding="{StaticResource MKSCardPadding}">
-                            <Grid ColumnSpacing="16">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <FontIcon Grid.Column="0" Glyph="{StaticResource MKSIconKeyboard}" FontSize="{StaticResource MKSSizeCardIcon}" VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock x:Name="FnDriverTitleText" Style="{StaticResource MKSCardTitleTextStyle}" VerticalAlignment="Center" />
-                                        <Border x:Name="FnDriverStatusBadge"
-                                                CornerRadius="{StaticResource MKSBadgeCornerRadius}"
-                                                Padding="8,2"
-                                                VerticalAlignment="Center">
-                                            <TextBlock x:Name="FnDriverStatusBadgeText" Style="{StaticResource MKSBadgeTextStyle}" />
-                                        </Border>
+                            <StackPanel Spacing="12">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Grid.Column="0" Glyph="{StaticResource MKSIconKeyboard}" FontSize="{StaticResource MKSSizeCardIcon}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock x:Name="FnDriverTitleText" Style="{StaticResource MKSCardTitleTextStyle}" VerticalAlignment="Center" />
+                                            <Border x:Name="FnDriverStatusBadge"
+                                                    CornerRadius="{StaticResource MKSBadgeCornerRadius}"
+                                                    Padding="8,2"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock x:Name="FnDriverStatusBadgeText" Style="{StaticResource MKSBadgeTextStyle}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock x:Name="FnDriverSubtitleText"
+                                                   Style="{StaticResource MKSCardBodyTextStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
-                                    <TextBlock x:Name="FnDriverSubtitleText"
-                                               Style="{StaticResource MKSCardBodyTextStyle}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                </StackPanel>
-                                <StackPanel x:Name="FnDriverActionsPanel" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                </Grid>
+                                <StackPanel x:Name="FnDriverActionsPanel" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
                                     <ProgressRing x:Name="FnDriverInstallProgressRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" VerticalAlignment="Center" />
+                                    <Button x:Name="UninstallFnDriverButton" Click="OnUninstallFnDriverClicked" Visibility="Collapsed">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="{StaticResource MKSIconUninstall}" FontSize="14" />
+                                            <TextBlock x:Name="UninstallFnDriverButtonText" TextWrapping="NoWrap" />
+                                        </StackPanel>
+                                    </Button>
                                     <Button x:Name="InstallFnDriverFolderButton" Click="OnInstallFnDriverFolderClicked">
                                         <TextBlock x:Name="InstallFnDriverFolderButtonText" TextWrapping="NoWrap" />
                                     </Button>
@@ -324,7 +343,7 @@
                                         <TextBlock x:Name="InstallFnDriverZipButtonText" TextWrapping="NoWrap" />
                                     </Button>
                                 </StackPanel>
-                            </Grid>
+                            </StackPanel>
                         </Border>
                     </StackPanel>
 

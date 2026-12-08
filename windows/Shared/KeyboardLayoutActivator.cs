@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 #if NET5_0_OR_GREATER
 using System.Runtime.Versioning;
@@ -92,6 +93,72 @@ namespace MagicKeyboardSuite.Shared
                     {
                         preload.SetValue(slot, klid, RegistryValueKind.String);
                         return;
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        /// <summary>
+        /// Elimina las disposiciones de Apple (*A.dll / KLID a*) de HKCU\Keyboard Layout\Preload y activa
+        /// una disposición estándar equivalente antes o después de desinstalar los drivers de Boot Camp.
+        /// </summary>
+        public static void RemoveApplePreloadedLayoutsAndFallback(string? preferredKlid)
+        {
+            try
+            {
+                var existing = new List<string>();
+                using (RegistryKey? preload = Registry.CurrentUser.CreateSubKey(@"Keyboard Layout\Preload"))
+                {
+                    if (preload != null)
+                    {
+                        var numbered = new List<(int Slot, string Name, string Value)>();
+                        foreach (string name in preload.GetValueNames())
+                        {
+                            if (int.TryParse(name, out int slot))
+                            {
+                                string val = Convert.ToString(preload.GetValue(name)) ?? "";
+                                numbered.Add((slot, name, val));
+                            }
+                        }
+
+                        numbered.Sort((a, b) => a.Slot.CompareTo(b.Slot));
+                        foreach (var item in numbered)
+                        {
+                            existing.Add(item.Value);
+                            preload.DeleteValue(item.Name, throwOnMissingValue: false);
+                        }
+
+                        IReadOnlyList<string> remaining = BootCampKeyboardDriverBridge.ComputeRemainingPreloadKlids(existing, preferredKlid);
+                        for (int i = 0; i < remaining.Count; i++)
+                        {
+                            preload.SetValue((i + 1).ToString(), remaining[i], RegistryValueKind.String);
+                        }
+
+                        string fallback = BootCampKeyboardDriverBridge.GetStandardFallbackKlid(preferredKlid);
+                        string target = remaining[0];
+                        for (int i = 0; i < remaining.Count; i++)
+                        {
+                            if (string.Equals(remaining[i], fallback, StringComparison.OrdinalIgnoreCase))
+                            {
+                                target = remaining[i];
+                                break;
+                            }
+                        }
+
+                        IntPtr hkl = LoadKeyboardLayout(target, KLF_ACTIVATE | KLF_SUBSTITUTE_OK);
+                        if (hkl != IntPtr.Zero)
+                        {
+                            SystemParametersInfo(SPI_SETDEFAULTINPUTLANG, 0, ref hkl, 0x02);
+                            IntPtr fg = GetForegroundWindow();
+                            if (fg != IntPtr.Zero)
+                            {
+                                PostMessage(fg, WM_INPUTLANGCHANGEREQUEST, IntPtr.Zero, hkl);
+                            }
+                            PostMessage((IntPtr)0xFFFF, WM_INPUTLANGCHANGEREQUEST, IntPtr.Zero, hkl);
+                        }
                     }
                 }
             }
