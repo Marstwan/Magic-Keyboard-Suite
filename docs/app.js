@@ -254,6 +254,49 @@ function initRepoLinks() {
   }
 }
 
+function initMobileNav() {
+  const toggle = document.getElementById("nav-toggle");
+  const nav = document.getElementById("primary-nav");
+  if (!toggle || !nav) return;
+
+  const setOpen = (open) => {
+    nav.classList.toggle("open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+
+  toggle.addEventListener("click", () => {
+    setOpen(!nav.classList.contains("open"));
+  });
+
+  nav.querySelectorAll("a").forEach((link) => {
+    link.addEventListener("click", () => setOpen(false));
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && nav.classList.contains("open")) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (
+      nav.classList.contains("open") &&
+      !nav.contains(e.target) &&
+      !toggle.contains(e.target) &&
+      !e.target.closest(".lang-switcher")
+    ) {
+      setOpen(false);
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    if (window.innerWidth > 780 && nav.classList.contains("open")) {
+      setOpen(false);
+    }
+  });
+}
+
 function initLightbox() {
   const trigger = document.getElementById("screenshot-trigger");
   const lightbox = document.getElementById("lightbox");
@@ -364,6 +407,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const initialLang = saved || (I18N[browserLang] ? browserLang : "en");
   setLanguage(initialLang);
   initRepoLinks();
+  initMobileNav();
   initLightbox();
 
   const isWin = navigator.userAgent.toLowerCase().includes("win");

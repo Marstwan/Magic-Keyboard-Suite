@@ -16,7 +16,6 @@ windows/artifacts/
 windows/*.msi
 macos/*.dmg
 macos/*.app/
-docs/assets/icon.png
 
 # Paquetes grandes externos de Boot Camp
 bootcamp*/
