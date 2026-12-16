@@ -143,6 +143,11 @@
   "uninstall.title": "Desinstal·lar Magic Keyboard Suite",
   "uninstall.subtitle": { "mac": "Mou l'app a la Paperera i n'esborra la configuració", "win": "Elimina l'app, el servei en segon pla i les dreceres" },
   "uninstall.button": "Desinstal·lar…",
+  "uninstall.confirm.title": "Vols desinstal·lar Magic Keyboard Suite?",
+  "uninstall.confirm.message": { "mac": "Això mourà Magic Keyboard Suite a la Paperera, n'esborrarà la configuració desada i tancarà l'app.", "win": "Això obrirà el desinstal·lador per eliminar Magic Keyboard Suite, el servei en segon pla i les dreceres, i tancarà l'app." },
+  "uninstall.confirm.action": "Desinstal·lar",
+  "uninstall.confirm.cancel": "Cancel·lar",
+  "uninstall.error.message": "No s'ha pogut iniciar el desinstal·lador. Pots desinstal·lar Magic Keyboard Suite des de Configuració de Windows > Aplicacions.",
 
   "toggle.on": "Activat",
   "toggle.off": "Desactivat",

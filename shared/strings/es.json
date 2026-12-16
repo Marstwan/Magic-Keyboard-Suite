@@ -143,6 +143,11 @@
   "uninstall.title": "Desinstalar Magic Keyboard Suite",
   "uninstall.subtitle": { "mac": "Mueve la app a la Papelera y borra sus ajustes", "win": "Elimina la app, el servicio en segundo plano y los accesos directos" },
   "uninstall.button": "Desinstalar…",
+  "uninstall.confirm.title": "¿Desinstalar Magic Keyboard Suite?",
+  "uninstall.confirm.message": { "mac": "Esto moverá Magic Keyboard Suite a la Papelera, borrará sus ajustes guardados y cerrará la app.", "win": "Esto abrirá el desinstalador para eliminar Magic Keyboard Suite, el servicio en segundo plano y los accesos directos, y cerrará la app." },
+  "uninstall.confirm.action": "Desinstalar",
+  "uninstall.confirm.cancel": "Cancelar",
+  "uninstall.error.message": "No se ha podido iniciar el desinstalador. Puedes desinstalar Magic Keyboard Suite desde Configuración de Windows > Aplicaciones.",
 
   "toggle.on": "Activado",
   "toggle.off": "Desactivado",

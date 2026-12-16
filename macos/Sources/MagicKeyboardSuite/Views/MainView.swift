@@ -7,6 +7,7 @@ struct MainView: View {
     @ObservedObject var bluetooth: BluetoothService
     @ObservedObject var settings: SettingsService
     @ObservedObject var inputSources: InputSourceService
+    @State private var showUninstallConfirmation = false
 
     var body: some View {
         NavigationSplitView {
@@ -86,6 +87,14 @@ struct MainView: View {
                 }
                 .transition(.opacity)
             }
+        }
+        .alert(L10n.uninstallConfirmTitle, isPresented: $showUninstallConfirmation) {
+            Button(L10n.uninstallConfirmAction, role: .destructive) {
+                bluetooth.uninstallApp()
+            }
+            Button(L10n.uninstallConfirmCancel, role: .cancel) {}
+        } message: {
+            Text(L10n.uninstallConfirmMessage)
         }
     }
 
@@ -431,7 +440,7 @@ struct MainView: View {
                 title: L10n.uninstallTitle,
                 subtitle: L10n.uninstallSubtitle
             ) {
-                Button(role: .destructive, action: { bluetooth.uninstallApp() }) {
+                Button(role: .destructive, action: { showUninstallConfirmation = true }) {
                     Label(L10n.uninstallButton, systemImage: Theme.Icons.uninstall)
                         .lineLimit(1)
                 }

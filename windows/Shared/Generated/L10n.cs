@@ -154,6 +154,11 @@ namespace MagicKeyboardSuite.Shared
                 ["uninstall.title"] = "Desinstal·lar Magic Keyboard Suite",
                 ["uninstall.subtitle"] = "Elimina l'app, el servei en segon pla i les dreceres",
                 ["uninstall.button"] = "Desinstal·lar…",
+                ["uninstall.confirm.title"] = "Vols desinstal·lar Magic Keyboard Suite?",
+                ["uninstall.confirm.message"] = "Això obrirà el desinstal·lador per eliminar Magic Keyboard Suite, el servei en segon pla i les dreceres, i tancarà l'app.",
+                ["uninstall.confirm.action"] = "Desinstal·lar",
+                ["uninstall.confirm.cancel"] = "Cancel·lar",
+                ["uninstall.error.message"] = "No s'ha pogut iniciar el desinstal·lador. Pots desinstal·lar Magic Keyboard Suite des de Configuració de Windows > Aplicacions.",
                 ["toggle.on"] = "Activat",
                 ["toggle.off"] = "Desactivat",
                 ["tray.open"] = "Obrir Magic Keyboard Suite",
@@ -312,6 +317,11 @@ namespace MagicKeyboardSuite.Shared
                 ["uninstall.title"] = "Desinstalar Magic Keyboard Suite",
                 ["uninstall.subtitle"] = "Elimina la app, el servicio en segundo plano y los accesos directos",
                 ["uninstall.button"] = "Desinstalar…",
+                ["uninstall.confirm.title"] = "¿Desinstalar Magic Keyboard Suite?",
+                ["uninstall.confirm.message"] = "Esto abrirá el desinstalador para eliminar Magic Keyboard Suite, el servicio en segundo plano y los accesos directos, y cerrará la app.",
+                ["uninstall.confirm.action"] = "Desinstalar",
+                ["uninstall.confirm.cancel"] = "Cancelar",
+                ["uninstall.error.message"] = "No se ha podido iniciar el desinstalador. Puedes desinstalar Magic Keyboard Suite desde Configuración de Windows > Aplicaciones.",
                 ["toggle.on"] = "Activado",
                 ["toggle.off"] = "Desactivado",
                 ["tray.open"] = "Abrir Magic Keyboard Suite",
@@ -470,6 +480,11 @@ namespace MagicKeyboardSuite.Shared
                 ["uninstall.title"] = "Uninstall Magic Keyboard Suite",
                 ["uninstall.subtitle"] = "Removes the app, the background service and the shortcuts",
                 ["uninstall.button"] = "Uninstall…",
+                ["uninstall.confirm.title"] = "Uninstall Magic Keyboard Suite?",
+                ["uninstall.confirm.message"] = "This will launch the uninstaller to remove Magic Keyboard Suite, its background service, and its shortcuts, and close the app.",
+                ["uninstall.confirm.action"] = "Uninstall",
+                ["uninstall.confirm.cancel"] = "Cancel",
+                ["uninstall.error.message"] = "Could not launch the uninstaller. You can uninstall Magic Keyboard Suite from Windows Settings > Apps.",
                 ["toggle.on"] = "On",
                 ["toggle.off"] = "Off",
                 ["tray.open"] = "Open Magic Keyboard Suite",
@@ -636,6 +651,11 @@ namespace MagicKeyboardSuite.Shared
         public static string UninstallTitle => T("uninstall.title");
         public static string UninstallSubtitle => T("uninstall.subtitle");
         public static string UninstallButton => T("uninstall.button");
+        public static string UninstallConfirmTitle => T("uninstall.confirm.title");
+        public static string UninstallConfirmMessage => T("uninstall.confirm.message");
+        public static string UninstallConfirmAction => T("uninstall.confirm.action");
+        public static string UninstallConfirmCancel => T("uninstall.confirm.cancel");
+        public static string UninstallErrorMessage => T("uninstall.error.message");
         public static string ToggleOn => T("toggle.on");
         public static string ToggleOff => T("toggle.off");
         public static string TrayOpen => T("tray.open");

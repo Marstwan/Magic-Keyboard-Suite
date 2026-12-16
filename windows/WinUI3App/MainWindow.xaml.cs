@@ -24,6 +24,7 @@ namespace MagicKeyboardSuite.WinUI3
         private readonly BluetoothService _bluetooth;
         private bool _isLoading = true;
         private bool _isInstallingKernelDriver;
+        private bool _isShowingUninstallDialog;
         private bool _includeNearbyScan;
         private string? _busyMac;
         private int _refreshVersion;
@@ -909,27 +910,78 @@ namespace MagicKeyboardSuite.WinUI3
             OnboardingOverlay.Visibility = Visibility.Visible;
         }
 
-        private void OnUninstallClicked(object sender, RoutedEventArgs e)
+        private async void OnUninstallClicked(object sender, RoutedEventArgs e)
         {
+            var xamlRoot = this.Content?.XamlRoot;
+            if (_isShowingUninstallDialog || xamlRoot is null) return;
+
+            _isShowingUninstallDialog = true;
             try
             {
-                var productCode = new System.Text.StringBuilder(39);
-                if (MsiEnumRelatedProducts(MsiUpgradeCode, 0, 0, productCode) == 0)
+                var confirmDialog = new ContentDialog
                 {
-                    Process.Start(new ProcessStartInfo
-                    {
-                        FileName = "msiexec.exe",
-                        Arguments = $"/x {productCode}",
-                        UseShellExecute = true
-                    });
-                    Application.Current.Exit();
+                    Title = L10n.UninstallConfirmTitle,
+                    Content = L10n.UninstallConfirmMessage,
+                    PrimaryButtonText = L10n.UninstallConfirmAction,
+                    CloseButtonText = L10n.UninstallConfirmCancel,
+                    DefaultButton = ContentDialogButton.Close,
+                    XamlRoot = xamlRoot
+                };
+
+                ContentDialogResult result;
+                try
+                {
+                    result = await confirmDialog.ShowAsync();
                 }
-                else
+                catch
                 {
-                    Process.Start(new ProcessStartInfo { FileName = "ms-settings:appsfeatures", UseShellExecute = true });
+                    return;
+                }
+
+                if (result != ContentDialogResult.Primary)
+                {
+                    return;
+                }
+
+                try
+                {
+                    var productCode = new System.Text.StringBuilder(39);
+                    if (MsiEnumRelatedProducts(MsiUpgradeCode, 0, 0, productCode) == 0)
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = "msiexec.exe",
+                            Arguments = $"/x {productCode}",
+                            UseShellExecute = true
+                        });
+                        Application.Current.Exit();
+                    }
+                    else
+                    {
+                        Process.Start(new ProcessStartInfo { FileName = "ms-settings:appsfeatures", UseShellExecute = true });
+                    }
+                }
+                catch
+                {
+                    try
+                    {
+                        var errorDialog = new ContentDialog
+                        {
+                            Title = L10n.StatusErrorTitle,
+                            Content = L10n.UninstallErrorMessage,
+                            CloseButtonText = "OK",
+                            DefaultButton = ContentDialogButton.Close,
+                            XamlRoot = xamlRoot
+                        };
+                        await errorDialog.ShowAsync();
+                    }
+                    catch { }
                 }
             }
-            catch { }
+            finally
+            {
+                _isShowingUninstallDialog = false;
+            }
         }
     }
 }
