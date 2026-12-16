@@ -23,6 +23,7 @@ namespace MagicKeyboardSuite.WinUI3
         private readonly BootCampDriverService _bootCampDrivers = new();
         private readonly BluetoothService _bluetooth;
         private bool _isLoading = true;
+        private bool _isOperatingLayoutDrivers;
         private bool _isInstallingKernelDriver;
         private bool _includeNearbyScan;
         private string? _busyMac;
@@ -145,6 +146,10 @@ namespace MagicKeyboardSuite.WinUI3
                 if (!_isLoading && args.WindowActivationState != WindowActivationState.Deactivated)
                 {
                     EnsureAgentRunningAndRefreshStatus(tryStartIfStopped: false);
+                    if (!_isOperatingLayoutDrivers)
+                    {
+                        RefreshBootCampDriversStatus();
+                    }
                     if (!_isInstallingKernelDriver)
                     {
                         RefreshBootCampKernelDriverStatus();
@@ -273,6 +278,7 @@ namespace MagicKeyboardSuite.WinUI3
             LayoutTitleText.Text = L10n.LayoutTitle;
             LayoutSubtitleText.Text = L10n.LayoutSubtitle;
             DriversTitleText.Text = L10n.LayoutDriversTitle;
+            UninstallDriversButtonText.Text = L10n.LayoutDriversUninstall;
             SelectDriversFolderButtonText.Text = L10n.LayoutDriversSelectFolder;
             SelectDriversZipButtonText.Text = L10n.LayoutDriversSelectZip;
 
@@ -300,6 +306,7 @@ namespace MagicKeyboardSuite.WinUI3
             ShortcutsRightOptionFnCard.Title = L10n.ShortcutsRightOptionFnTitle;
             ShortcutsRightOptionFnCard.Subtitle = L10n.ShortcutsRightOptionFnSubtitle;
             FnDriverTitleText.Text = L10n.ShortcutsFnDriverTitle;
+            UninstallFnDriverButtonText.Text = L10n.ShortcutsFnDriverUninstall;
             InstallFnDriverFolderButtonText.Text = L10n.LayoutDriversSelectFolder;
             InstallFnDriverZipButtonText.Text = L10n.LayoutDriversSelectZip;
 
@@ -571,6 +578,9 @@ namespace MagicKeyboardSuite.WinUI3
         {
             var res = Application.Current.Resources;
             bool installed = _bootCampDrivers.AreDriversInstalled();
+            bool canUninstall = installed || _bootCampDrivers.HasAnyLayoutDriversInstalled();
+
+            UninstallDriversButton.Visibility = canUninstall ? Visibility.Visible : Visibility.Collapsed;
 
             string subtitle = installed ? L10n.LayoutDriversInstalled : L10n.LayoutDriversMissing;
             string badge = installed ? L10n.LayoutDriversBadgeInstalled : L10n.LayoutDriversBadgeMissing;
@@ -595,10 +605,37 @@ namespace MagicKeyboardSuite.WinUI3
             }
         }
 
+        private async Task<bool> ShowConfirmDialogAsync(string title, string body, string confirmText)
+        {
+            try
+            {
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = this.Content.XamlRoot,
+                    Title = title,
+                    Content = new TextBlock
+                    {
+                        Text = body,
+                        TextWrapping = TextWrapping.Wrap
+                    },
+                    PrimaryButtonText = confirmText,
+                    CloseButtonText = L10n.DialogCancel,
+                    DefaultButton = ContentDialogButton.Close
+                };
+                ContentDialogResult result = await dialog.ShowAsync();
+                return result == ContentDialogResult.Primary;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private async void OnSelectDriversFolderClicked(object sender, RoutedEventArgs e)
         {
             try
             {
+                if (_isOperatingLayoutDrivers) return;
                 var picker = new Windows.Storage.Pickers.FolderPicker();
                 picker.FileTypeFilter.Add("*");
                 IntPtr hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -616,6 +653,7 @@ namespace MagicKeyboardSuite.WinUI3
         {
             try
             {
+                if (_isOperatingLayoutDrivers) return;
                 var picker = new Windows.Storage.Pickers.FileOpenPicker();
                 picker.FileTypeFilter.Add(".zip");
                 picker.FileTypeFilter.Add(".msi");
@@ -638,8 +676,26 @@ namespace MagicKeyboardSuite.WinUI3
             catch { }
         }
 
+        private async void OnUninstallDriversClicked(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (_isOperatingLayoutDrivers) return;
+                bool confirmed = await ShowConfirmDialogAsync(
+                    L10n.LayoutDriversUninstallConfirmTitle,
+                    L10n.LayoutDriversUninstallConfirmBody,
+                    L10n.LayoutDriversUninstall);
+                if (!confirmed) return;
+
+                await RunDriversUninstallAsync();
+            }
+            catch { }
+        }
+
         private async Task RunDriversImportAsync(Func<Task<BootCampImportResult>> importFunc)
         {
+            _isOperatingLayoutDrivers = true;
+            UninstallDriversButton.IsEnabled = false;
             SelectDriversFolderButton.IsEnabled = false;
             SelectDriversZipButton.IsEnabled = false;
             OnboardingSelectDriversFolderButton.IsEnabled = false;
@@ -652,18 +708,34 @@ namespace MagicKeyboardSuite.WinUI3
 
             DriversSubtitleText.Text = L10n.LayoutDriversInstalling;
             OnboardingDriversSubtitleText.Text = L10n.LayoutDriversInstalling;
+            LayoutStatusInfoBar.Severity = InfoBarSeverity.Informational;
+            LayoutStatusInfoBar.Title = L10n.LayoutDriversTitle;
+            LayoutStatusInfoBar.Message = L10n.LayoutDriversInstalling;
+            LayoutStatusInfoBar.IsOpen = true;
 
-            BootCampImportResult importResult = await importFunc();
+            BootCampImportResult importResult;
+            try
+            {
+                importResult = await importFunc();
+            }
+            catch
+            {
+                importResult = new BootCampImportResult(BootCampImportStatus.NotFound, 0);
+            }
+            finally
+            {
+                _isOperatingLayoutDrivers = false;
+                DriversInstallProgressRing.IsActive = false;
+                DriversInstallProgressRing.Visibility = Visibility.Collapsed;
+                OnboardingDriversProgressRing.IsActive = false;
+                OnboardingDriversProgressRing.Visibility = Visibility.Collapsed;
 
-            DriversInstallProgressRing.IsActive = false;
-            DriversInstallProgressRing.Visibility = Visibility.Collapsed;
-            OnboardingDriversProgressRing.IsActive = false;
-            OnboardingDriversProgressRing.Visibility = Visibility.Collapsed;
-
-            SelectDriversFolderButton.IsEnabled = true;
-            SelectDriversZipButton.IsEnabled = true;
-            OnboardingSelectDriversFolderButton.IsEnabled = true;
-            OnboardingSelectDriversZipButton.IsEnabled = true;
+                UninstallDriversButton.IsEnabled = true;
+                SelectDriversFolderButton.IsEnabled = true;
+                SelectDriversZipButton.IsEnabled = true;
+                OnboardingSelectDriversFolderButton.IsEnabled = true;
+                OnboardingSelectDriversZipButton.IsEnabled = true;
+            }
 
             RefreshBootCampDriversStatus();
 
@@ -674,6 +746,10 @@ namespace MagicKeyboardSuite.WinUI3
                 StatusInfoBar.Severity = InfoBarSeverity.Success;
                 StatusInfoBar.Title = L10n.LayoutDriversTitle;
                 StatusInfoBar.Message = msg;
+                LayoutStatusInfoBar.Severity = InfoBarSeverity.Success;
+                LayoutStatusInfoBar.Title = L10n.LayoutDriversTitle;
+                LayoutStatusInfoBar.Message = msg;
+                LayoutStatusInfoBar.IsOpen = true;
                 DriversSubtitleText.Text = msg;
                 OnboardingDriversSubtitleText.Text = msg;
             }
@@ -682,6 +758,10 @@ namespace MagicKeyboardSuite.WinUI3
                 StatusInfoBar.Severity = InfoBarSeverity.Error;
                 StatusInfoBar.Title = L10n.LayoutDriversTitle;
                 StatusInfoBar.Message = L10n.LayoutDriversInvalidSignature;
+                LayoutStatusInfoBar.Severity = InfoBarSeverity.Error;
+                LayoutStatusInfoBar.Title = L10n.LayoutDriversTitle;
+                LayoutStatusInfoBar.Message = L10n.LayoutDriversInvalidSignature;
+                LayoutStatusInfoBar.IsOpen = true;
                 DriversSubtitleText.Text = L10n.LayoutDriversInvalidSignature;
                 OnboardingDriversSubtitleText.Text = L10n.LayoutDriversInvalidSignature;
             }
@@ -690,8 +770,87 @@ namespace MagicKeyboardSuite.WinUI3
                 StatusInfoBar.Severity = InfoBarSeverity.Warning;
                 StatusInfoBar.Title = L10n.LayoutDriversTitle;
                 StatusInfoBar.Message = L10n.LayoutDriversNotFound;
+                LayoutStatusInfoBar.Severity = InfoBarSeverity.Warning;
+                LayoutStatusInfoBar.Title = L10n.LayoutDriversTitle;
+                LayoutStatusInfoBar.Message = L10n.LayoutDriversNotFound;
+                LayoutStatusInfoBar.IsOpen = true;
                 DriversSubtitleText.Text = L10n.LayoutDriversNotFound;
                 OnboardingDriversSubtitleText.Text = L10n.LayoutDriversNotFound;
+            }
+        }
+
+        private async Task RunDriversUninstallAsync()
+        {
+            _isOperatingLayoutDrivers = true;
+            UninstallDriversButton.IsEnabled = false;
+            SelectDriversFolderButton.IsEnabled = false;
+            SelectDriversZipButton.IsEnabled = false;
+            OnboardingSelectDriversFolderButton.IsEnabled = false;
+            OnboardingSelectDriversZipButton.IsEnabled = false;
+
+            DriversInstallProgressRing.Visibility = Visibility.Visible;
+            DriversInstallProgressRing.IsActive = true;
+            DriversSubtitleText.Text = L10n.LayoutDriversUninstalling;
+            LayoutStatusInfoBar.Severity = InfoBarSeverity.Informational;
+            LayoutStatusInfoBar.Title = L10n.LayoutDriversTitle;
+            LayoutStatusInfoBar.Message = L10n.LayoutDriversUninstalling;
+            LayoutStatusInfoBar.IsOpen = true;
+
+            BootCampUninstallResult uninstallResult;
+            try
+            {
+                uninstallResult = await _bootCampDrivers.UninstallLayoutDriversAsync();
+            }
+            catch
+            {
+                uninstallResult = new BootCampUninstallResult(BootCampUninstallStatus.Failed, 0);
+            }
+            finally
+            {
+                _isOperatingLayoutDrivers = false;
+                DriversInstallProgressRing.IsActive = false;
+                DriversInstallProgressRing.Visibility = Visibility.Collapsed;
+                UninstallDriversButton.IsEnabled = true;
+                SelectDriversFolderButton.IsEnabled = true;
+                SelectDriversZipButton.IsEnabled = true;
+                OnboardingSelectDriversFolderButton.IsEnabled = true;
+                OnboardingSelectDriversZipButton.IsEnabled = true;
+            }
+
+            if (uninstallResult.Status == BootCampUninstallStatus.Success)
+            {
+                KeyboardLayoutActivator.RemoveApplePreloadedLayoutsAndFallback(_settings.PreferredKlid);
+                _settings.Save();
+                RefreshBootCampDriversStatus();
+
+                string msg = uninstallResult.RebootRequired
+                    ? L10n.LayoutDriversUninstallSuccessReboot(uninstallResult.RemovedCount)
+                    : L10n.LayoutDriversUninstallSuccess(uninstallResult.RemovedCount);
+                StatusInfoBar.Severity = InfoBarSeverity.Success;
+                StatusInfoBar.Title = L10n.LayoutDriversTitle;
+                StatusInfoBar.Message = msg;
+                LayoutStatusInfoBar.Severity = InfoBarSeverity.Success;
+                LayoutStatusInfoBar.Title = L10n.LayoutDriversTitle;
+                LayoutStatusInfoBar.Message = msg;
+                LayoutStatusInfoBar.IsOpen = true;
+                DriversSubtitleText.Text = msg;
+            }
+            else if (uninstallResult.Status == BootCampUninstallStatus.NotInstalled)
+            {
+                RefreshBootCampDriversStatus();
+                LayoutStatusInfoBar.IsOpen = false;
+            }
+            else
+            {
+                RefreshBootCampDriversStatus();
+                StatusInfoBar.Severity = InfoBarSeverity.Error;
+                StatusInfoBar.Title = L10n.LayoutDriversTitle;
+                StatusInfoBar.Message = L10n.LayoutDriversUninstallError;
+                LayoutStatusInfoBar.Severity = InfoBarSeverity.Error;
+                LayoutStatusInfoBar.Title = L10n.LayoutDriversTitle;
+                LayoutStatusInfoBar.Message = L10n.LayoutDriversUninstallError;
+                LayoutStatusInfoBar.IsOpen = true;
+                DriversSubtitleText.Text = L10n.LayoutDriversUninstallError;
             }
         }
 
@@ -699,8 +858,18 @@ namespace MagicKeyboardSuite.WinUI3
         {
             var res = Application.Current.Resources;
             BootCampKernelDriverSummary summary = _bootCampDrivers.GetKernelDriverStatus();
+            bool hasKernelDriver = summary.IsInstalledInWindows || summary.ActiveStatus.IsAnyActive;
 
-            FnDriverActionsPanel.Visibility = summary.IsSupportedArchitecture
+            InstallFnDriverFolderButton.Visibility = summary.IsSupportedArchitecture
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            InstallFnDriverZipButton.Visibility = summary.IsSupportedArchitecture
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            UninstallFnDriverButton.Visibility = hasKernelDriver
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            FnDriverActionsPanel.Visibility = (summary.IsSupportedArchitecture || hasKernelDriver)
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
@@ -744,6 +913,7 @@ namespace MagicKeyboardSuite.WinUI3
         {
             try
             {
+                if (_isInstallingKernelDriver) return;
                 var picker = new Windows.Storage.Pickers.FolderPicker();
                 picker.FileTypeFilter.Add("*");
                 IntPtr hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -761,6 +931,7 @@ namespace MagicKeyboardSuite.WinUI3
         {
             try
             {
+                if (_isInstallingKernelDriver) return;
                 var picker = new Windows.Storage.Pickers.FileOpenPicker();
                 picker.FileTypeFilter.Add(".zip");
                 IntPtr hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -774,9 +945,26 @@ namespace MagicKeyboardSuite.WinUI3
             catch { }
         }
 
+        private async void OnUninstallFnDriverClicked(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (_isInstallingKernelDriver) return;
+                bool confirmed = await ShowConfirmDialogAsync(
+                    L10n.ShortcutsFnDriverUninstallConfirmTitle,
+                    L10n.ShortcutsFnDriverUninstallConfirmBody,
+                    L10n.ShortcutsFnDriverUninstall);
+                if (!confirmed) return;
+
+                await RunKernelDriverUninstallAsync();
+            }
+            catch { }
+        }
+
         private async Task RunKernelDriverInstallAsync(Func<Task<BootCampKernelInstallResult>> installFunc)
         {
             _isInstallingKernelDriver = true;
+            UninstallFnDriverButton.IsEnabled = false;
             InstallFnDriverFolderButton.IsEnabled = false;
             InstallFnDriverZipButton.IsEnabled = false;
             FnDriverInstallProgressRing.Visibility = Visibility.Visible;
@@ -801,6 +989,7 @@ namespace MagicKeyboardSuite.WinUI3
                 _isInstallingKernelDriver = false;
                 FnDriverInstallProgressRing.IsActive = false;
                 FnDriverInstallProgressRing.Visibility = Visibility.Collapsed;
+                UninstallFnDriverButton.IsEnabled = true;
                 InstallFnDriverFolderButton.IsEnabled = true;
                 InstallFnDriverZipButton.IsEnabled = true;
             }
@@ -870,6 +1059,83 @@ namespace MagicKeyboardSuite.WinUI3
                 ShortcutsStatusInfoBar.Message = L10n.ShortcutsFnDriverNotFound;
                 ShortcutsStatusInfoBar.IsOpen = true;
                 FnDriverSubtitleText.Text = L10n.ShortcutsFnDriverNotFound;
+            }
+        }
+
+        private async Task RunKernelDriverUninstallAsync()
+        {
+            _isInstallingKernelDriver = true;
+            UninstallFnDriverButton.IsEnabled = false;
+            InstallFnDriverFolderButton.IsEnabled = false;
+            InstallFnDriverZipButton.IsEnabled = false;
+            FnDriverInstallProgressRing.Visibility = Visibility.Visible;
+            FnDriverInstallProgressRing.IsActive = true;
+            FnDriverSubtitleText.Text = L10n.ShortcutsFnDriverUninstalling;
+            ShortcutsStatusInfoBar.Severity = InfoBarSeverity.Informational;
+            ShortcutsStatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+            ShortcutsStatusInfoBar.Message = L10n.ShortcutsFnDriverUninstalling;
+            ShortcutsStatusInfoBar.IsOpen = true;
+
+            BootCampUninstallResult uninstallResult;
+            try
+            {
+                uninstallResult = await _bootCampDrivers.UninstallKernelDriversAsync();
+            }
+            catch
+            {
+                uninstallResult = new BootCampUninstallResult(BootCampUninstallStatus.Failed, 0);
+            }
+            finally
+            {
+                _isInstallingKernelDriver = false;
+                FnDriverInstallProgressRing.IsActive = false;
+                FnDriverInstallProgressRing.Visibility = Visibility.Collapsed;
+                UninstallFnDriverButton.IsEnabled = true;
+                InstallFnDriverFolderButton.IsEnabled = true;
+                InstallFnDriverZipButton.IsEnabled = true;
+            }
+
+            if (uninstallResult.Status == BootCampUninstallStatus.Success)
+            {
+                _settings.Save();
+                RefreshBootCampDriversStatus();
+                RefreshBootCampKernelDriverStatus();
+
+                string msg = uninstallResult.RebootRequired
+                    ? L10n.ShortcutsFnDriverUninstallSuccessReboot(uninstallResult.RemovedCount)
+                    : L10n.ShortcutsFnDriverUninstallSuccess(uninstallResult.RemovedCount);
+                StatusInfoBar.Severity = InfoBarSeverity.Success;
+                StatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                StatusInfoBar.Message = msg;
+                ShortcutsStatusInfoBar.Severity = InfoBarSeverity.Success;
+                ShortcutsStatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                ShortcutsStatusInfoBar.Message = msg;
+                ShortcutsStatusInfoBar.IsOpen = true;
+                FnDriverSubtitleText.Text = msg;
+            }
+            else if (uninstallResult.Status == BootCampUninstallStatus.NotInstalled)
+            {
+                RefreshBootCampKernelDriverStatus();
+                StatusInfoBar.Severity = InfoBarSeverity.Warning;
+                StatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                StatusInfoBar.Message = L10n.ShortcutsFnDriverUninstallNotFound;
+                ShortcutsStatusInfoBar.Severity = InfoBarSeverity.Warning;
+                ShortcutsStatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                ShortcutsStatusInfoBar.Message = L10n.ShortcutsFnDriverUninstallNotFound;
+                ShortcutsStatusInfoBar.IsOpen = true;
+                FnDriverSubtitleText.Text = L10n.ShortcutsFnDriverUninstallNotFound;
+            }
+            else
+            {
+                RefreshBootCampKernelDriverStatus();
+                StatusInfoBar.Severity = InfoBarSeverity.Error;
+                StatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                StatusInfoBar.Message = L10n.ShortcutsFnDriverUninstallError;
+                ShortcutsStatusInfoBar.Severity = InfoBarSeverity.Error;
+                ShortcutsStatusInfoBar.Title = L10n.ShortcutsFnDriverTitle;
+                ShortcutsStatusInfoBar.Message = L10n.ShortcutsFnDriverUninstallError;
+                ShortcutsStatusInfoBar.IsOpen = true;
+                FnDriverSubtitleText.Text = L10n.ShortcutsFnDriverUninstallError;
             }
         }
 

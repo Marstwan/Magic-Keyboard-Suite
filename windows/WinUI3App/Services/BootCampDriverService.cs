@@ -43,6 +43,18 @@ namespace MagicKeyboardSuite.WinUI3.Services
         bool IsInstalledInWindows,
         BootCampDriverStatus ActiveStatus);
 
+    public enum BootCampUninstallStatus
+    {
+        Success = 0,
+        NotInstalled = 1,
+        Failed = 2
+    }
+
+    public sealed record BootCampUninstallResult(
+        BootCampUninstallStatus Status,
+        int RemovedCount,
+        bool RebootRequired = false);
+
     public sealed class BootCampDriverService
     {
         private const long MaxArchiveEntryBytes = 512L * 1024L * 1024L;
@@ -148,6 +160,28 @@ namespace MagicKeyboardSuite.WinUI3.Services
             }
         }
 
+        public bool HasAnyLayoutDriversInstalled()
+        {
+            try
+            {
+                foreach (AppleLayoutDefinition drv in AppleLayoutDefinition.All)
+                {
+                    using RegistryKey? key = Registry.LocalMachine.OpenSubKey(
+                        @"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\" + drv.Klid,
+                        writable: false);
+                    if (key != null)
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return false;
+        }
+
         public BootCampKernelDriverSummary GetKernelDriverStatus()
         {
             bool supported = BootCampKeyboardDriverBridge.IsBootCampKernelInstallSupportedOnCurrentOs();
@@ -156,15 +190,42 @@ namespace MagicKeyboardSuite.WinUI3.Services
             return new BootCampKernelDriverSummary(supported, installed, active);
         }
 
+        private static bool IsServiceKeyPresentAndActive(string serviceName)
+        {
+            using RegistryKey? key = Registry.LocalMachine.OpenSubKey(
+                @"SYSTEM\CurrentControlSet\Services\" + serviceName,
+                writable: false);
+            if (key == null)
+            {
+                return false;
+            }
+
+            object? deleteFlag = key.GetValue("DeleteFlag");
+            if (deleteFlag != null)
+            {
+                try
+                {
+                    if (Convert.ToInt32(deleteFlag, System.Globalization.CultureInfo.InvariantCulture) != 0)
+                    {
+                        return false;
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            return true;
+        }
+
         private static bool AreKernelDriverServicesRegistered()
         {
             try
             {
-                using var km2 = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\KeyMagic2", false);
-                if (km2 != null) return true;
-
-                using var km1 = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\KeyMagic", false);
-                if (km1 != null) return true;
+                if (IsServiceKeyPresentAndActive("KeyMagic2") || IsServiceKeyPresentAndActive("KeyMagic"))
+                {
+                    return true;
+                }
             }
             catch
             {
@@ -174,7 +235,8 @@ namespace MagicKeyboardSuite.WinUI3.Services
             {
                 string fileRepo = Path.Combine(Environment.SystemDirectory, "DriverStore", "FileRepository");
                 if (Directory.Exists(fileRepo) &&
-                    Directory.EnumerateDirectories(fileRepo, "keymagic*.inf_*").Any())
+                    Directory.EnumerateDirectories(fileRepo)
+                        .Any(d => BootCampKeyboardDriverBridge.IsAppleBootCampKernelDriverStorePackage(Path.GetFileName(d))))
                 {
                     return true;
                 }
@@ -989,6 +1051,11 @@ namespace MagicKeyboardSuite.WinUI3.Services
 
         private static void PersistKernelInstallLog(string sourceLogPath)
         {
+            PersistKernelLog(sourceLogPath, "bootcamp-driver-install.log");
+        }
+
+        private static void PersistKernelLog(string sourceLogPath, string targetFileName)
+        {
             try
             {
                 if (!File.Exists(sourceLogPath)) return;
@@ -996,11 +1063,336 @@ namespace MagicKeyboardSuite.WinUI3.Services
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "MagicKeyboardSuite");
                 Directory.CreateDirectory(appDataDir);
-                File.Copy(sourceLogPath, Path.Combine(appDataDir, "bootcamp-driver-install.log"), overwrite: true);
+                File.Copy(sourceLogPath, Path.Combine(appDataDir, targetFileName), overwrite: true);
             }
             catch
             {
             }
+        }
+
+        private static int ReadRemovedCountOrDefault(string countPath, int fallback)
+        {
+            try
+            {
+                if (File.Exists(countPath))
+                {
+                    string raw = File.ReadAllText(countPath, Encoding.UTF8).Trim();
+                    if (int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int count) && count > 0)
+                    {
+                        return count;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return fallback;
+        }
+
+        public Task<BootCampUninstallResult> UninstallLayoutDriversAsync()
+        {
+            return Task.Run(() =>
+            {
+                string sys32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
+                bool hasAnyFile = false;
+                try
+                {
+                    hasAnyFile = AppleLayoutDefinition.All.Any(d => File.Exists(Path.Combine(sys32, d.DllName)));
+                }
+                catch
+                {
+                }
+
+                if (!HasAnyLayoutDriversInstalled() && !hasAnyFile)
+                {
+                    return new BootCampUninstallResult(BootCampUninstallStatus.NotInstalled, 0);
+                }
+
+                string runId = Guid.NewGuid().ToString("N");
+                string tempDir = Path.Combine(Path.GetTempPath(), "MKS_BootCamp_LayoutUninst_" + runId);
+                Directory.CreateDirectory(tempDir);
+                try
+                {
+                    string countPath = Path.Combine(tempDir, "removed_count.txt");
+                    string countPathEsc = countPath.Replace("'", "''");
+
+                    var sb = new StringBuilder();
+                    sb.AppendLine("param([Parameter(Mandatory = $true)][string]$SecureRoot)");
+                    sb.AppendLine("$ErrorActionPreference = 'Stop'");
+                    sb.AppendLine("$sys32 = Join-Path $env:SystemRoot 'System32'");
+                    sb.AppendLine($"$countFile = '{countPathEsc}'");
+                    sb.AppendLine("Add-Type -TypeDefinition @\"");
+                    sb.AppendLine("using System;");
+                    sb.AppendLine("using System.Runtime.InteropServices;");
+                    sb.AppendLine("public static class MksNativeFs {");
+                    sb.AppendLine("    [DllImport(\"kernel32.dll\", CharSet = CharSet.Unicode, SetLastError = true)]");
+                    sb.AppendLine("    public static extern bool MoveFileEx(string lpExistingFileName, IntPtr lpNewFileName, int dwFlags);");
+                    sb.AppendLine("}");
+                    sb.AppendLine("\"@");
+                    sb.AppendLine("$rebootRequired = $false");
+                    sb.AppendLine("$removed = 0");
+                    sb.AppendLine("$layouts = @(");
+                    for (int i = 0; i < AppleLayoutDefinition.All.Count; i++)
+                    {
+                        AppleLayoutDefinition drv = AppleLayoutDefinition.All[i];
+                        string comma = i < AppleLayoutDefinition.All.Count - 1 ? "," : "";
+                        sb.AppendLine($"    @{{ Klid = '{drv.Klid}'; Dll = '{drv.DllName}' }}{comma}");
+                    }
+                    sb.AppendLine(")");
+                    sb.AppendLine("foreach ($item in $layouts) {");
+                    sb.AppendLine("    $entryRemoved = $false");
+                    sb.AppendLine("    $regPath = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts\\' + $item.Klid");
+                    sb.AppendLine("    if (Test-Path -LiteralPath $regPath) {");
+                    sb.AppendLine("        $props = Get-ItemProperty -LiteralPath $regPath -ErrorAction SilentlyContinue");
+                    sb.AppendLine("        if ($props -and ($props.'Layout File' -ieq $item.Dll)) {");
+                    sb.AppendLine("            Remove-Item -LiteralPath $regPath -Recurse -Force");
+                    sb.AppendLine("            $entryRemoved = $true");
+                    sb.AppendLine("        }");
+                    sb.AppendLine("    }");
+                    sb.AppendLine("    $dllPath = Join-Path $sys32 $item.Dll");
+                    sb.AppendLine("    if (Test-Path -LiteralPath $dllPath) {");
+                    sb.AppendLine("        try {");
+                    sb.AppendLine("            Remove-Item -LiteralPath $dllPath -Force -ErrorAction Stop");
+                    sb.AppendLine("            $entryRemoved = $true");
+                    sb.AppendLine("        } catch {");
+                    sb.AppendLine("            if ([MksNativeFs]::MoveFileEx($dllPath, [IntPtr]::Zero, 4)) {");
+                    sb.AppendLine("                $rebootRequired = $true");
+                    sb.AppendLine("                $entryRemoved = $true");
+                    sb.AppendLine("            } else {");
+                    sb.AppendLine("                throw");
+                    sb.AppendLine("            }");
+                    sb.AppendLine("        }");
+                    sb.AppendLine("    }");
+                    sb.AppendLine("    if ($entryRemoved) { $removed++ }");
+                    sb.AppendLine("}");
+                    sb.AppendLine("[System.IO.File]::WriteAllText($countFile, $removed.ToString([System.Globalization.CultureInfo]::InvariantCulture), [System.Text.Encoding]::UTF8)");
+                    sb.AppendLine("if ($rebootRequired) { exit 3010 }");
+                    sb.AppendLine("if ($removed -gt 0) { exit 0 }");
+                    sb.AppendLine("exit 2");
+
+                    string scriptPath = Path.Combine(tempDir, "uninstall_bootcamp_layouts.ps1");
+                    byte[] scriptBytes = EncodePowerShellScript(sb.ToString());
+                    File.WriteAllBytes(scriptPath, scriptBytes);
+                    string expectedScriptHash = Convert.ToHexString(SHA256.HashData(scriptBytes));
+
+                    int? exitCode = RunElevatedScript(scriptPath, expectedScriptHash, ElevatedLayoutInstallTimeoutMs);
+                    if (exitCode == 0)
+                    {
+                        return new BootCampUninstallResult(
+                            BootCampUninstallStatus.Success,
+                            ReadRemovedCountOrDefault(countPath, fallback: 1),
+                            RebootRequired: false);
+                    }
+                    if (exitCode == 3010)
+                    {
+                        return new BootCampUninstallResult(
+                            BootCampUninstallStatus.Success,
+                            ReadRemovedCountOrDefault(countPath, fallback: 1),
+                            RebootRequired: true);
+                    }
+                    if (exitCode == 2)
+                    {
+                        return new BootCampUninstallResult(BootCampUninstallStatus.NotInstalled, 0);
+                    }
+                    return new BootCampUninstallResult(BootCampUninstallStatus.Failed, 0);
+                }
+                catch
+                {
+                    return new BootCampUninstallResult(BootCampUninstallStatus.Failed, 0);
+                }
+                finally
+                {
+                    try { Directory.Delete(tempDir, true); } catch { }
+                }
+            });
+        }
+
+        public Task<BootCampUninstallResult> UninstallKernelDriversAsync()
+        {
+            return Task.Run(() =>
+            {
+                if (!GetKernelDriverStatus().IsInstalledInWindows)
+                {
+                    return new BootCampUninstallResult(BootCampUninstallStatus.NotInstalled, 0);
+                }
+
+                string runId = Guid.NewGuid().ToString("N");
+                string tempDir = Path.Combine(Path.GetTempPath(), "MKS_BootCamp_KDrvUninst_" + runId);
+                Directory.CreateDirectory(tempDir);
+                string logPath = Path.Combine(tempDir, "pnputil_uninstall.log");
+                try
+                {
+                    string logPathEsc = logPath.Replace("'", "''");
+                    string countPath = Path.Combine(tempDir, "removed_count.txt");
+                    string countPathEsc = countPath.Replace("'", "''");
+
+                    var sb = new StringBuilder();
+                    sb.AppendLine("param([Parameter(Mandatory = $true)][string]$SecureRoot)");
+                    sb.AppendLine("$ErrorActionPreference = 'Stop'");
+                    sb.AppendLine("Add-Type -AssemblyName System.ServiceProcess");
+                    sb.AppendLine("$pnputil = Join-Path $env:SystemRoot 'System32\\pnputil.exe'");
+                    sb.AppendLine("$scExe = Join-Path $env:SystemRoot 'System32\\sc.exe'");
+                    sb.AppendLine("$infDir = Join-Path $env:SystemRoot 'INF'");
+                    sb.AppendLine($"$logFile = '{logPathEsc}'");
+                    sb.AppendLine($"$countFile = '{countPathEsc}'");
+                    sb.AppendLine("$oemSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)");
+                    sb.AppendLine("$rebootRequired = $false");
+                    sb.AppendLine("$removedCount = 0");
+                    sb.AppendLine("$deletedOemCount = 0");
+                    sb.AppendLine("try {");
+                    sb.AppendLine("    $dbKeys = Get-ChildItem -LiteralPath 'HKLM:\\SYSTEM\\DriverDatabase\\DriverInfFiles' -ErrorAction SilentlyContinue");
+                    sb.AppendLine("    foreach ($k in $dbKeys) {");
+                    sb.AppendLine("        if ($null -eq $k) { continue }");
+                    sb.AppendLine("        if ($k.PSChildName -notmatch '^oem\\d+\\.inf$') { continue }");
+                    sb.AppendLine("        $rawVals = @($k.GetValue('')) + @($k.GetValue('Active'))");
+                    sb.AppendLine("        foreach ($rv in $rawVals) {");
+                    sb.AppendLine("            if ($null -ne $rv -and ([string]$rv) -match '^(keymagic2|keymagic64)\\.inf_') {");
+                    sb.AppendLine("                [void]$oemSet.Add($k.PSChildName)");
+                    sb.AppendLine("                break");
+                    sb.AppendLine("            }");
+                    sb.AppendLine("        }");
+                    sb.AppendLine("    }");
+                    sb.AppendLine("    $oemFiles = Get-ChildItem -LiteralPath $infDir -Filter 'oem*.inf' -File -ErrorAction SilentlyContinue");
+                    sb.AppendLine("    foreach ($f in $oemFiles) {");
+                    sb.AppendLine("        if ($null -eq $f) { continue }");
+                    sb.AppendLine("        if ($f.Name -notmatch '^oem\\d+\\.inf$') { continue }");
+                    sb.AppendLine("        if ($oemSet.Contains($f.Name)) { continue }");
+                    sb.AppendLine("        try {");
+                    sb.AppendLine("            $bytes = [System.IO.File]::ReadAllBytes($f.FullName)");
+                    sb.AppendLine("            if ($bytes.Length -lt 64 -or $bytes.Length -gt 1048576) { continue }");
+                    sb.AppendLine("            if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) {");
+                    sb.AppendLine("                $txt = [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2)");
+                    sb.AppendLine("            } elseif ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {");
+                    sb.AppendLine("                $txt = [System.Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3)");
+                    sb.AppendLine("            } else {");
+                    sb.AppendLine("                $sampleLen = [Math]::Min($bytes.Length, 200)");
+                    sb.AppendLine("                $odd = 0; $nuls = 0");
+                    sb.AppendLine("                for ($i = 1; $i -lt $sampleLen; $i += 2) { $odd++; if ($bytes[$i] -eq 0) { $nuls++ } }");
+                    sb.AppendLine("                if ($odd -gt 4 -and ($nuls * 4) -ge $odd) {");
+                    sb.AppendLine("                    $txt = [System.Text.Encoding]::Unicode.GetString($bytes)");
+                    sb.AppendLine("                } else {");
+                    sb.AppendLine("                    $txt = [System.Text.Encoding]::UTF8.GetString($bytes)");
+                    sb.AppendLine("                }");
+                    sb.AppendLine("            }");
+                    sb.AppendLine("            if ($txt.IndexOf('Apple Inc.', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {");
+                    sb.AppendLine("                $isKm2 = ($txt -imatch '(?m)^\\s*CatalogFile(?:\\.NTamd64)?\\s*=\\s*Keymagic2\\.cat\\s*(?:;[^\\r\\n]*)?\\r?$') -and ($txt.IndexOf('Keymagic2.sys', [System.StringComparison]::OrdinalIgnoreCase) -ge 0)");
+                    sb.AppendLine("                $isKm1 = ($txt -imatch '(?m)^\\s*CatalogFile(?:\\.NTamd64)?\\s*=\\s*Keymagic64\\.cat\\s*(?:;[^\\r\\n]*)?\\r?$') -and ($txt.IndexOf('Keymagic.sys', [System.StringComparison]::OrdinalIgnoreCase) -ge 0)");
+                    sb.AppendLine("                if ($isKm2 -or $isKm1) { [void]$oemSet.Add($f.Name) }");
+                    sb.AppendLine("            }");
+                    sb.AppendLine("        } catch { }");
+                    sb.AppendLine("    }");
+                    sb.AppendLine("    foreach ($oemInf in ($oemSet | Sort-Object)) {");
+                    sb.AppendLine("        if ($oemInf -notmatch '^oem\\d+\\.inf$') { continue }");
+                    sb.AppendLine("        $prevEap = $ErrorActionPreference");
+                    sb.AppendLine("        $ErrorActionPreference = 'Continue'");
+                    sb.AppendLine("        try {");
+                    sb.AppendLine("            $pnpOut = (& $pnputil /delete-driver $oemInf /uninstall /force 2>&1 | Out-String)");
+                    sb.AppendLine("            $pnpExit = $LASTEXITCODE");
+                    sb.AppendLine("        } finally {");
+                    sb.AppendLine("            $ErrorActionPreference = $prevEap");
+                    sb.AppendLine("        }");
+                    sb.AppendLine("        Add-Content -LiteralPath $logFile -Value \"[$oemInf] exit=$pnpExit`n$pnpOut\" -Encoding UTF8 -ErrorAction SilentlyContinue");
+                    sb.AppendLine("        if ($pnpExit -eq 3010) {");
+                    sb.AppendLine("            $rebootRequired = $true");
+                    sb.AppendLine("            $deletedOemCount++");
+                    sb.AppendLine("            $removedCount++");
+                    sb.AppendLine("        } elseif ($pnpExit -eq 0 -or $pnpExit -eq 259) {");
+                    sb.AppendLine("            $deletedOemCount++");
+                    sb.AppendLine("            $removedCount++");
+                    sb.AppendLine("        } else {");
+                    sb.AppendLine("            throw \"pnputil /delete-driver $oemInf failed with exit code $pnpExit\"");
+                    sb.AppendLine("        }");
+                    sb.AppendLine("    }");
+                    sb.AppendLine("    if ($deletedOemCount -gt 0) {");
+                    sb.AppendLine("        $prevEap = $ErrorActionPreference");
+                    sb.AppendLine("        $ErrorActionPreference = 'Continue'");
+                    sb.AppendLine("        try {");
+                    sb.AppendLine("            $scanOut = (& $pnputil /scan-devices 2>&1 | Out-String)");
+                    sb.AppendLine("            $scanExit = $LASTEXITCODE");
+                    sb.AppendLine("        } finally {");
+                    sb.AppendLine("            $ErrorActionPreference = $prevEap");
+                    sb.AppendLine("        }");
+                    sb.AppendLine("        Add-Content -LiteralPath $logFile -Value \"[scan-devices] exit=$scanExit`n$scanOut\" -Encoding UTF8 -ErrorAction SilentlyContinue");
+                    sb.AppendLine("    }");
+                    sb.AppendLine("    $fileRepo = Join-Path $env:SystemRoot 'System32\\DriverStore\\FileRepository'");
+                    sb.AppendLine("    $serviceMap = @(");
+                    sb.AppendLine("        @{ Service = 'KeyMagic2'; RepoPrefix = 'keymagic2.inf_' },");
+                    sb.AppendLine("        @{ Service = 'KeyMagic'; RepoPrefix = 'keymagic64.inf_' }");
+                    sb.AppendLine("    )");
+                    sb.AppendLine("    $devices = @([System.ServiceProcess.ServiceController]::GetDevices())");
+                    sb.AppendLine("    foreach ($entry in $serviceMap) {");
+                    sb.AppendLine("        $svcName = $entry.Service");
+                    sb.AppendLine("        $repoPrefix = $entry.RepoPrefix");
+                    sb.AppendLine("        $hasRepoPkg = $false");
+                    sb.AppendLine("        if (Test-Path -LiteralPath $fileRepo) {");
+                    sb.AppendLine("            $hasRepoPkg = @(Get-ChildItem -LiteralPath $fileRepo -Directory -Filter ($repoPrefix + '*') -ErrorAction SilentlyContinue).Count -gt 0");
+                    sb.AppendLine("        }");
+                    sb.AppendLine("        if ($hasRepoPkg) { continue }");
+                    sb.AppendLine("        $svc = $devices | Where-Object { $_.ServiceName -ieq $svcName } | Select-Object -First 1");
+                    sb.AppendLine("        if ($null -ne $svc) {");
+                    sb.AppendLine("            if ($svc.Status -eq [System.ServiceProcess.ServiceControllerStatus]::Stopped) {");
+                    sb.AppendLine("                $prevEap = $ErrorActionPreference");
+                    sb.AppendLine("                $ErrorActionPreference = 'Continue'");
+                    sb.AppendLine("                try {");
+                    sb.AppendLine("                    $scOut = (& $scExe delete $svcName 2>&1 | Out-String)");
+                    sb.AppendLine("                    $scExit = $LASTEXITCODE");
+                    sb.AppendLine("                } finally {");
+                    sb.AppendLine("                    $ErrorActionPreference = $prevEap");
+                    sb.AppendLine("                }");
+                    sb.AppendLine("                Add-Content -LiteralPath $logFile -Value \"[sc delete $svcName] exit=$scExit`n$scOut\" -Encoding UTF8 -ErrorAction SilentlyContinue");
+                    sb.AppendLine("                if ($scExit -eq 0 -and $deletedOemCount -eq 0) { $removedCount++ }");
+                    sb.AppendLine("            } else {");
+                    sb.AppendLine("                $rebootRequired = $true");
+                    sb.AppendLine("                Add-Content -LiteralPath $logFile -Value \"[$svcName] service still active ($($svc.Status)); reboot required.\" -Encoding UTF8 -ErrorAction SilentlyContinue");
+                    sb.AppendLine("            }");
+                    sb.AppendLine("        }");
+                    sb.AppendLine("    }");
+                    sb.AppendLine("    [System.IO.File]::WriteAllText($countFile, $removedCount.ToString([System.Globalization.CultureInfo]::InvariantCulture), [System.Text.Encoding]::UTF8)");
+                    sb.AppendLine("} catch {");
+                    sb.AppendLine("    Add-Content -LiteralPath $logFile -Value (\"[ERROR] \" + $_.Exception.Message) -Encoding UTF8 -ErrorAction SilentlyContinue");
+                    sb.AppendLine("    throw");
+                    sb.AppendLine("}");
+                    sb.AppendLine("if ($rebootRequired) { exit 3010 }");
+                    sb.AppendLine("if ($removedCount -gt 0) { exit 0 }");
+                    sb.AppendLine("exit 2");
+
+                    string scriptPath = Path.Combine(tempDir, "uninstall_bootcamp_kernel.ps1");
+                    byte[] scriptBytes = EncodePowerShellScript(sb.ToString());
+                    File.WriteAllBytes(scriptPath, scriptBytes);
+                    string expectedScriptHash = Convert.ToHexString(SHA256.HashData(scriptBytes));
+
+                    int? exitCode = RunElevatedScript(scriptPath, expectedScriptHash, ElevatedKernelInstallTimeoutMs);
+                    if (exitCode == 0)
+                    {
+                        return new BootCampUninstallResult(
+                            BootCampUninstallStatus.Success,
+                            ReadRemovedCountOrDefault(countPath, fallback: 1),
+                            RebootRequired: false);
+                    }
+                    if (exitCode == 3010)
+                    {
+                        return new BootCampUninstallResult(
+                            BootCampUninstallStatus.Success,
+                            ReadRemovedCountOrDefault(countPath, fallback: 1),
+                            RebootRequired: true);
+                    }
+                    if (exitCode == 2)
+                    {
+                        return new BootCampUninstallResult(BootCampUninstallStatus.NotInstalled, 0);
+                    }
+                    return new BootCampUninstallResult(BootCampUninstallStatus.Failed, 0);
+                }
+                catch
+                {
+                    return new BootCampUninstallResult(BootCampUninstallStatus.Failed, 0);
+                }
+                finally
+                {
+                    PersistKernelLog(logPath, "bootcamp-driver-uninstall.log");
+                    try { Directory.Delete(tempDir, true); } catch { }
+                }
+            });
         }
 
         private static BootCampKernelInstallResult InstallKernelDriversElevated(
