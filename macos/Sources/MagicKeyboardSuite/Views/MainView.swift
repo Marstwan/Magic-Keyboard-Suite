@@ -32,7 +32,7 @@ struct MainView: View {
                     }
                     Text(L10n.footerCurrentLayout(inputSources.currentLayoutName))
                         .font(Theme.Typography.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -73,7 +73,7 @@ struct MainView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(NSColor.windowBackgroundColor))
+            .background(Color(nsColor: .windowBackgroundColor))
             .navigationSubtitle(L10n.appVersion(AppInfo.version))
         }
         .frame(minWidth: Theme.Size.windowMinWidth, minHeight: Theme.Size.windowMinHeight)
@@ -107,7 +107,7 @@ struct MainView: View {
                         .font(Theme.Typography.pageTitle)
                     Text(L10n.btSubtitle)
                         .font(Theme.Typography.pageSubtitle)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -145,7 +145,7 @@ struct MainView: View {
             HStack(alignment: .top, spacing: Theme.Spacing.m) {
                 Image(systemName: bluetooth.statusIsSuccess ? Theme.Icons.success : Theme.Icons.info)
                     .font(.system(size: 16))
-                    .foregroundColor(bluetooth.statusIsSuccess ? Theme.Colors.stateConnected : .accentColor)
+                    .foregroundStyle(bluetooth.statusIsSuccess ? Theme.Colors.stateConnected : Color.accentColor)
                     .padding(.top, 1)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -153,7 +153,7 @@ struct MainView: View {
                         .font(Theme.Typography.cardTitle)
                     Text(bluetooth.statusMessage)
                         .font(Theme.Typography.cardBody)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
@@ -174,12 +174,12 @@ struct MainView: View {
                 VStack(spacing: Theme.Spacing.s) {
                     Image(systemName: Theme.Icons.keyboard)
                         .font(.system(size: 30, weight: .light))
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                     Text(L10n.btEmptyTitle)
                         .font(Theme.Typography.cardTitle)
                     Text(L10n.btEmptyBody)
                         .font(Theme.Typography.cardBody)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 540)
                 }
@@ -235,7 +235,7 @@ struct MainView: View {
                     .font(Theme.Typography.pageTitle)
                 Text(L10n.layoutSubtitle)
                     .font(Theme.Typography.pageSubtitle)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
             .padding(.bottom, Theme.Spacing.xs)
 
@@ -303,7 +303,7 @@ struct MainView: View {
     private var nativeBadge: some View {
         Text(L10n.layoutNative)
             .font(Theme.Typography.badge)
-            .foregroundColor(Theme.Colors.stateConnected)
+            .foregroundStyle(Theme.Colors.stateConnected)
             .lineLimit(1)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
@@ -321,7 +321,7 @@ struct MainView: View {
                     .font(Theme.Typography.pageTitle)
                 Text(L10n.shortcutsSubtitle)
                     .font(Theme.Typography.pageSubtitle)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
             .padding(.bottom, Theme.Spacing.xs)
 
@@ -374,7 +374,7 @@ struct MainView: View {
                     .font(Theme.Typography.pageTitle)
                 Text(L10n.guideSubtitle)
                     .font(Theme.Typography.pageSubtitle)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
             .padding(.bottom, Theme.Spacing.xs)
 
@@ -399,13 +399,13 @@ struct MainView: View {
                     .font(Theme.Typography.sectionTitle)
                 Text("• " + L10n.guideSymbols1)
                     .font(Theme.Typography.cardBody)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
                 Text("• " + L10n.guideSymbols2)
                     .font(Theme.Typography.cardBody)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
                 Text("• " + L10n.guideSymbols3)
                     .font(Theme.Typography.cardBody)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.Spacing.cardPaddingH)
@@ -454,14 +454,14 @@ struct MainView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: Theme.Spacing.s) {
                 Image(systemName: icon)
-                    .foregroundColor(tint)
+                    .foregroundStyle(tint)
                 Text(title)
                     .font(Theme.Typography.sectionTitle)
             }
             ForEach(Array(steps.enumerated()), id: \.offset) { idx, step in
                 Text("\(idx + 1). \(step)")
                     .font(Theme.Typography.cardBody)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

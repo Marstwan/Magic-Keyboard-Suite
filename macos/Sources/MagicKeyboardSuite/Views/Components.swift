@@ -13,17 +13,17 @@ struct SettingsCard<RightContent: View>: View {
         HStack(spacing: Theme.Spacing.l) {
             Image(systemName: icon)
                 .font(.system(size: Theme.Size.cardIcon, weight: .regular))
-                .foregroundColor(.primary)
+                .foregroundStyle(.primary)
                 .frame(width: 28, alignment: .center)
 
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 Text(title)
                     .font(Theme.Typography.cardTitle)
-                    .foregroundColor(.primary)
+                    .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle)
                     .font(Theme.Typography.cardBody)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -81,19 +81,19 @@ struct KeyboardCard: View {
                     .frame(width: Theme.Size.iconTile, height: Theme.Size.iconTile)
                 Image(systemName: Theme.Icons.keyboard)
                     .font(.system(size: Theme.Size.tileIcon, weight: .medium))
-                    .foregroundColor(.primary)
+                    .foregroundStyle(.primary)
             }
 
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 HStack(spacing: Theme.Spacing.s) {
                     Text(item.name)
                         .font(Theme.Typography.deviceName)
-                        .foregroundColor(.primary)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
 
                     Text(item.state.label)
                         .font(Theme.Typography.badge)
-                        .foregroundColor(badgeColor)
+                        .foregroundStyle(badgeColor)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, Theme.Spacing.s)
@@ -111,7 +111,7 @@ struct KeyboardCard: View {
                             Text(L10n.btBattery(pct))
                                 .font(Theme.Typography.badge)
                         }
-                        .foregroundColor(bColor)
+                        .foregroundStyle(bColor)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, Theme.Spacing.s)
@@ -126,7 +126,7 @@ struct KeyboardCard: View {
                 let macOrUsb = item.isUsb ? "USB" : L10n.btMac(item.macAddress)
                 Text(macOrUsb + (item.isAppleKeyboard ? "  •  \(L10n.btAppleKeyboard)" : ""))
                     .font(Theme.Typography.cardBody)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -209,7 +209,7 @@ struct OnboardingModalView: View {
             .frame(maxWidth: 640)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(NSColor.windowBackgroundColor))
+                    .fill(Color(nsColor: .windowBackgroundColor))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -229,23 +229,23 @@ struct OnboardingModalView: View {
                         .frame(width: Theme.Size.iconTile, height: Theme.Size.iconTile)
                     Image(systemName: Theme.Icons.keyboard)
                         .font(.system(size: Theme.Size.tileIcon, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundStyle(.white)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.onboardingSetupBadge)
                         .font(Theme.Typography.badge)
-                        .foregroundColor(.accentColor)
+                        .foregroundStyle(Color.accentColor)
                     Text(L10n.onboardingSetupTitle)
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(.primary)
+                        .foregroundStyle(.primary)
                 }
                 Spacer()
             }
 
             Text(L10n.onboardingSetupSubtitle)
                 .font(Theme.Typography.cardBody)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             SettingsCard(
@@ -287,23 +287,23 @@ struct OnboardingModalView: View {
                         .frame(width: Theme.Size.iconTile, height: Theme.Size.iconTile)
                     Image(systemName: Theme.Icons.keyboard)
                         .font(.system(size: Theme.Size.tileIcon, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundStyle(.white)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.onboardingBadge)
                         .font(Theme.Typography.badge)
-                        .foregroundColor(.accentColor)
+                        .foregroundStyle(Color.accentColor)
                     Text(L10n.onboardingTitle)
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(.primary)
+                        .foregroundStyle(.primary)
                 }
                 Spacer()
             }
 
             Text(L10n.onboardingSubtitle)
                 .font(Theme.Typography.cardBody)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(spacing: 10) {
@@ -332,7 +332,7 @@ struct OnboardingModalView: View {
             HStack(alignment: .center, spacing: Theme.Spacing.m) {
                 Text(L10n.onboardingReopenHint)
                     .font(Theme.Typography.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -368,16 +368,16 @@ struct OnboardingModalView: View {
                     .frame(width: 38, height: 38)
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(tint)
+                    .foregroundStyle(tint)
             }
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(Theme.Typography.cardTitle)
-                    .foregroundColor(.primary)
+                    .foregroundStyle(.primary)
                 Text(body)
                     .font(Theme.Typography.cardBody)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)

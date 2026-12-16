@@ -79,16 +79,14 @@ final class SettingsService: ObservableObject {
     var isExternalLayoutSync: Bool { isSyncingLayoutFromSystem }
 
     private func updateLoginItem(enabled: Bool) {
-        if #available(macOS 13.0, *) {
-            do {
-                if enabled {
-                    try SMAppService.mainApp.register()
-                } else {
-                    try SMAppService.mainApp.unregister()
-                }
-            } catch {
-                // Ignorar en modo desarrollo si no está dentro de /Applications
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
             }
+        } catch {
+            // Ignorar en modo desarrollo si no está dentro de /Applications
         }
     }
 }

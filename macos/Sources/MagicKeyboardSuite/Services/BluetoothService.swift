@@ -528,7 +528,7 @@ final class BluetoothService: ObservableObject {
             if let dev = IOBluetoothDevice(addressString: mac) {
                 if dev.isConnected() {
                     _ = dev.closeConnection()
-                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    try? await Task.sleep(for: .milliseconds(500))
                 }
                 let removeSel = NSSelectorFromString("remove")
                 if dev.responds(to: removeSel) {
@@ -554,7 +554,7 @@ final class BluetoothService: ObservableObject {
         Task.detached { [mac = item.macAddress, name = item.name] in
             if let dev = IOBluetoothDevice(addressString: mac), dev.isConnected() {
                 _ = dev.closeConnection()
-                try? await Task.sleep(nanoseconds: 500_000_000)
+                try? await Task.sleep(for: .milliseconds(500))
             }
             await MainActor.run { [weak self] in
                 self?.busyMacAddress = nil
@@ -679,9 +679,7 @@ final class BluetoothService: ObservableObject {
     }
 
     func uninstallApp() {
-        if #available(macOS 13.0, *) {
-            try? SMAppService.mainApp.unregister()
-        }
+        try? SMAppService.mainApp.unregister()
         UserDefaults.standard.removePersistentDomain(forName: "com.magickeyboardsuite")
         if let bundleId = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: bundleId)

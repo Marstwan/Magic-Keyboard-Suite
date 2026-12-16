@@ -97,7 +97,7 @@ final class InputSourceService: ObservableObject {
         }
 
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 450_000_000)
+            try? await Task.sleep(for: .milliseconds(450))
             guard let self = self else { return }
             self.isSwitching = false
             self.refreshCurrentInputSource()
