@@ -691,8 +691,14 @@ final class BluetoothService: ObservableObject {
 
         let bundleURL = Bundle.main.bundleURL
         if bundleURL.pathExtension == "app" {
-            NSWorkspace.shared.recycle([bundleURL]) { _, _ in
-                DispatchQueue.main.async {
+            NSWorkspace.shared.recycle([bundleURL]) { [weak self] _, error in
+                Task { @MainActor in
+                    if let error = error {
+                        self?.statusIsSuccess = false
+                        self?.statusTitle = L10n.statusErrorTitle
+                        self?.statusMessage = error.localizedDescription
+                        return
+                    }
                     NSApplication.shared.terminate(nil)
                 }
             }

@@ -168,6 +168,11 @@ enum L10n {
             "uninstall.title": "Desinstal·lar Magic Keyboard Suite",
             "uninstall.subtitle": "Mou l'app a la Paperera i n'esborra la configuració",
             "uninstall.button": "Desinstal·lar…",
+            "uninstall.confirm.title": "Vols desinstal·lar Magic Keyboard Suite?",
+            "uninstall.confirm.message": "Això mourà Magic Keyboard Suite a la Paperera, n'esborrarà la configuració desada i tancarà l'app.",
+            "uninstall.confirm.action": "Desinstal·lar",
+            "uninstall.confirm.cancel": "Cancel·lar",
+            "uninstall.error.message": "No s'ha pogut iniciar el desinstal·lador. Pots desinstal·lar Magic Keyboard Suite des de Configuració de Windows > Aplicacions.",
             "toggle.on": "Activat",
             "toggle.off": "Desactivat",
             "tray.open": "Obrir Magic Keyboard Suite",
@@ -341,6 +346,11 @@ enum L10n {
             "uninstall.title": "Desinstalar Magic Keyboard Suite",
             "uninstall.subtitle": "Mueve la app a la Papelera y borra sus ajustes",
             "uninstall.button": "Desinstalar…",
+            "uninstall.confirm.title": "¿Desinstalar Magic Keyboard Suite?",
+            "uninstall.confirm.message": "Esto moverá Magic Keyboard Suite a la Papelera, borrará sus ajustes guardados y cerrará la app.",
+            "uninstall.confirm.action": "Desinstalar",
+            "uninstall.confirm.cancel": "Cancelar",
+            "uninstall.error.message": "No se ha podido iniciar el desinstalador. Puedes desinstalar Magic Keyboard Suite desde Configuración de Windows > Aplicaciones.",
             "toggle.on": "Activado",
             "toggle.off": "Desactivado",
             "tray.open": "Abrir Magic Keyboard Suite",
@@ -514,6 +524,11 @@ enum L10n {
             "uninstall.title": "Uninstall Magic Keyboard Suite",
             "uninstall.subtitle": "Moves the app to the Trash and deletes its settings",
             "uninstall.button": "Uninstall…",
+            "uninstall.confirm.title": "Uninstall Magic Keyboard Suite?",
+            "uninstall.confirm.message": "This will move Magic Keyboard Suite to the Trash, remove its saved settings, and quit the app.",
+            "uninstall.confirm.action": "Uninstall",
+            "uninstall.confirm.cancel": "Cancel",
+            "uninstall.error.message": "Could not launch the uninstaller. You can uninstall Magic Keyboard Suite from Windows Settings > Apps.",
             "toggle.on": "On",
             "toggle.off": "Off",
             "tray.open": "Open Magic Keyboard Suite",
@@ -694,6 +709,11 @@ enum L10n {
     static var uninstallTitle: String { t("uninstall.title") }
     static var uninstallSubtitle: String { t("uninstall.subtitle") }
     static var uninstallButton: String { t("uninstall.button") }
+    static var uninstallConfirmTitle: String { t("uninstall.confirm.title") }
+    static var uninstallConfirmMessage: String { t("uninstall.confirm.message") }
+    static var uninstallConfirmAction: String { t("uninstall.confirm.action") }
+    static var uninstallConfirmCancel: String { t("uninstall.confirm.cancel") }
+    static var uninstallErrorMessage: String { t("uninstall.error.message") }
     static var toggleOn: String { t("toggle.on") }
     static var toggleOff: String { t("toggle.off") }
     static var trayOpen: String { t("tray.open") }
