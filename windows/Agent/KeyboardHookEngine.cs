@@ -411,7 +411,7 @@ namespace MagicKeyboardSuite
 
                     bool fnModifier = effectiveFn || _rCtrlDown;
                     bool triggerMedia = MediaKeysDefault ? (!fnModifier && !optDown && !cmdDown) : fnModifier;
-                    if (triggerMedia)
+                    if (triggerMedia && BootCampKeyboardDriverBridge.IsUserModeHandledMediaKey(vk))
                     {
                         if (isDown) ExecuteAppleMediaKey(vk);
                         return (IntPtr)1;

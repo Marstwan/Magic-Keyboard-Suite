@@ -233,6 +233,15 @@ namespace MagicKeyboardSuite.Shared
             return vk == 0x70 || vk == 0x71 || (vk >= 0x76 && vk <= 0x7B);
         }
 
+        /// <summary>
+        /// Teclas de función con acción multimedia implementada en modo usuario por el agente (F3–F5 y F7–F12).
+        /// F1, F2 y F6 no tienen acción en modo usuario y deben pasar al siguiente hook.
+        /// </summary>
+        public static bool IsUserModeHandledMediaKey(int vk)
+        {
+            return (vk >= 0x72 && vk <= 0x74) || (vk >= 0x76 && vk <= 0x7B);
+        }
+
         public static BootCampCoexistencePolicy EvaluateCoexistencePolicy(string? activeDevicePath, BootCampDriverStatus driverStatus)
         {
             if (driverStatus == null || !driverStatus.IsAnyActive)

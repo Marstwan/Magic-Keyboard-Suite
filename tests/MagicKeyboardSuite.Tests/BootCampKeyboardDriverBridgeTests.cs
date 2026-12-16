@@ -71,6 +71,26 @@ namespace MagicKeyboardSuite.Tests
             Assert.Equal(expected, BootCampKeyboardDriverBridge.IsKernelDriverManagedKey(vk));
         }
 
+        [Theory]
+        [InlineData(0x6F, false)] // Below F1
+        [InlineData(0x70, false)] // F1 (unhandled in user mode -> pass through)
+        [InlineData(0x71, false)] // F2 (unhandled in user mode -> pass through)
+        [InlineData(0x72, true)]  // F3 Mission Control
+        [InlineData(0x73, true)]  // F4 Spotlight
+        [InlineData(0x74, true)]  // F5 Dictation
+        [InlineData(0x75, false)] // F6 (unhandled in user mode -> pass through)
+        [InlineData(0x76, true)]  // F7 Prev Track
+        [InlineData(0x77, true)]  // F8 Play/Pause
+        [InlineData(0x78, true)]  // F9 Next Track
+        [InlineData(0x79, true)]  // F10 Mute
+        [InlineData(0x7A, true)]  // F11 Volume Down
+        [InlineData(0x7B, true)]  // F12 Volume Up
+        [InlineData(0x7C, false)] // Above F12
+        public void IsUserModeHandledMediaKey_HandlesF3ThroughF5AndF7ThroughF12Only(int vk, bool expected)
+        {
+            Assert.Equal(expected, BootCampKeyboardDriverBridge.IsUserModeHandledMediaKey(vk));
+        }
+
         [Fact]
         public void EvaluateCoexistencePolicy_HandlesNoneAndMultiKeyboardScenarios()
         {
