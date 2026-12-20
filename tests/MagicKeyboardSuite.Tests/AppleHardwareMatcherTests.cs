@@ -100,7 +100,7 @@ namespace MagicKeyboardSuite.Tests
         {
             try
             {
-                Assert.Equal("1.1.0", AppInfo.Version);
+                Assert.Equal("1.1.1", AppInfo.Version);
 
                 L10n.OverrideLanguage = "ca";
                 Assert.Contains(AppInfo.Version, L10n.AppVersion(AppInfo.Version));
