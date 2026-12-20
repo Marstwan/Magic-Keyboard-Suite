@@ -19,7 +19,8 @@ namespace MagicKeyboardSuite.WinUI3.Services
     {
         Success = 0,
         NotFound = 1,
-        InvalidSignature = 2
+        InvalidSignature = 2,
+        InstallFailed = 3
     }
 
     public sealed record BootCampImportResult(BootCampImportStatus Status, int InstalledCount);
@@ -70,7 +71,6 @@ namespace MagicKeyboardSuite.WinUI3.Services
         private const long MaxKernelCatalogBytes = 2L * 1024L * 1024L;
         private const long MinKernelSysBytes = 4096L;
         private const long MaxKernelSysBytes = 8L * 1024L * 1024L;
-        private const ushort ImageFileMachineAmd64 = 0x8664;
 
         private sealed record KernelDriverPackageSpec(
             string PackageKey,
@@ -145,19 +145,26 @@ namespace MagicKeyboardSuite.WinUI3.Services
             try
             {
                 string sys32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
-                if (!File.Exists(Path.Combine(sys32, "SpanishA.dll")) ||
-                    !File.Exists(Path.Combine(sys32, "USA.dll")))
+                foreach (AppleLayoutDefinition drv in AppleLayoutDefinition.All)
                 {
-                    return false;
+                    if (!File.Exists(Path.Combine(sys32, drv.DllName)))
+                    {
+                        continue;
+                    }
+                    using RegistryKey? key = Registry.LocalMachine.OpenSubKey(
+                        @"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\" + drv.Klid,
+                        writable: false);
+                    if (key != null)
+                    {
+                        return true;
+                    }
                 }
-
-                using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\a000040a", false);
-                return key != null;
             }
             catch
             {
-                return false;
             }
+
+            return false;
         }
 
         public bool HasAnyLayoutDriversInstalled()
@@ -257,10 +264,45 @@ namespace MagicKeyboardSuite.WinUI3.Services
                 Directory.CreateDirectory(tempDir);
                 try
                 {
-                    var foundDlls = SearchAndExtractDriversFromDirectory(rootFolder, tempDir);
+                    var foundDlls = SearchAndExtractDriversFromDirectory(rootFolder, tempDir, out bool anyRejectedArch);
                     if (foundDlls.Count == 0)
                     {
+                        return new BootCampImportResult(
+                            anyRejectedArch ? BootCampImportStatus.InvalidSignature : BootCampImportStatus.NotFound,
+                            0);
+                    }
+                    return InstallDriversElevated(foundDlls, tempDir);
+                }
+                finally
+                {
+                    try { Directory.Delete(tempDir, true); } catch { }
+                }
+            });
+        }
+
+        public Task<BootCampImportResult> ImportFromMsiFileAsync(string msiFilePath)
+        {
+            return Task.Run(() =>
+            {
+                string runId = Guid.NewGuid().ToString("N");
+                string tempDir = Path.Combine(Path.GetTempPath(), "MKS_BootCamp_" + runId);
+                string cabOutDir = Path.Combine(tempDir, "msi_extracted");
+                Directory.CreateDirectory(cabOutDir);
+                try
+                {
+                    if (!File.Exists(msiFilePath))
+                    {
                         return new BootCampImportResult(BootCampImportStatus.NotFound, 0);
+                    }
+
+                    ExtractEmbeddedCabFromMsiStreaming(msiFilePath, cabOutDir);
+
+                    var foundDlls = SearchAndExtractDriversFromDirectory(cabOutDir, tempDir, out bool anyRejectedArch);
+                    if (foundDlls.Count == 0)
+                    {
+                        return new BootCampImportResult(
+                            anyRejectedArch ? BootCampImportStatus.InvalidSignature : BootCampImportStatus.NotFound,
+                            0);
                     }
                     return InstallDriversElevated(foundDlls, tempDir);
                 }
@@ -283,17 +325,50 @@ namespace MagicKeyboardSuite.WinUI3.Services
                 {
                     using (var archive = ZipFile.OpenRead(zipFilePath))
                     {
+                        var entriesByFolder = new Dictionary<string, List<ZipArchiveEntry>>(StringComparer.OrdinalIgnoreCase);
                         foreach (var entry in archive.Entries)
                         {
                             if (string.IsNullOrEmpty(entry.Name)) continue;
                             if (entry.Length <= 0 || entry.Length > MaxArchiveEntryBytes) continue;
 
                             string safeFileName = Path.GetFileName(entry.Name);
-                            if (KnownDllNames.Contains(safeFileName) ||
-                                string.Equals(safeFileName, "BootCamp.msi", StringComparison.OrdinalIgnoreCase))
+                            if (!KnownDllNames.Contains(safeFileName) &&
+                                !string.Equals(safeFileName, "BootCamp.msi", StringComparison.OrdinalIgnoreCase))
                             {
-                                string destPath = Path.GetFullPath(Path.Combine(zipExtractDir, safeFileName));
-                                if (!destPath.StartsWith(Path.GetFullPath(zipExtractDir) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                                continue;
+                            }
+
+                            string normalizedFullName = entry.FullName.Replace('\\', '/');
+                            int lastSlash = normalizedFullName.LastIndexOf('/');
+                            string folderKey = lastSlash >= 0 ? normalizedFullName.Substring(0, lastSlash) : "";
+                            if (!entriesByFolder.TryGetValue(folderKey, out var list))
+                            {
+                                list = new List<ZipArchiveEntry>();
+                                entriesByFolder[folderKey] = list;
+                            }
+                            list.Add(entry);
+                        }
+
+                        var orderedFolders = entriesByFolder
+                            .OrderByDescending(kv => LooksLikeX64Folder(kv.Key))
+                            .ToList();
+
+                        for (int folderIndex = 0; folderIndex < orderedFolders.Count; folderIndex++)
+                        {
+                            var kv = orderedFolders[folderIndex];
+                            string archBucket = LooksLikeX64Folder(kv.Key) ? "x64" : "pkg";
+                            string bucketDir = Path.Combine(
+                                zipExtractDir,
+                                archBucket,
+                                folderIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                            Directory.CreateDirectory(bucketDir);
+                            string fullBucketDir = Path.GetFullPath(bucketDir) + Path.DirectorySeparatorChar;
+
+                            foreach (var entry in kv.Value)
+                            {
+                                string safeFileName = Path.GetFileName(entry.Name);
+                                string destPath = Path.GetFullPath(Path.Combine(bucketDir, safeFileName));
+                                if (!destPath.StartsWith(fullBucketDir, StringComparison.OrdinalIgnoreCase))
                                 {
                                     continue;
                                 }
@@ -302,10 +377,12 @@ namespace MagicKeyboardSuite.WinUI3.Services
                         }
                     }
 
-                    var foundDlls = SearchAndExtractDriversFromDirectory(zipExtractDir, tempDir);
+                    var foundDlls = SearchAndExtractDriversFromDirectory(zipExtractDir, tempDir, out bool anyRejectedArch);
                     if (foundDlls.Count == 0)
                     {
-                        return new BootCampImportResult(BootCampImportStatus.NotFound, 0);
+                        return new BootCampImportResult(
+                            anyRejectedArch ? BootCampImportStatus.InvalidSignature : BootCampImportStatus.NotFound,
+                            0);
                     }
                     return InstallDriversElevated(foundDlls, tempDir);
                 }
@@ -316,38 +393,82 @@ namespace MagicKeyboardSuite.WinUI3.Services
             });
         }
 
-        private Dictionary<string, string> SearchAndExtractDriversFromDirectory(string searchRoot, string tempDir)
+        private static void SelectBestX64Dlls(
+            IEnumerable<string> files,
+            Dictionary<string, string> foundDlls,
+            ref bool anyRejectedArch,
+            List<string>? msiPaths)
         {
-            var foundDlls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            string? bootCampMsiPath = null;
+            var candidatesByName = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (string file in EnumerateFilesSafe(searchRoot))
+            foreach (string file in files)
             {
                 string name = Path.GetFileName(file);
-                if (KnownDllNames.Contains(name) && !foundDlls.ContainsKey(name))
+                if (KnownDllNames.Contains(name))
                 {
-                    foundDlls[name] = file;
+                    if (!foundDlls.ContainsKey(name))
+                    {
+                        if (!candidatesByName.TryGetValue(name, out var list))
+                        {
+                            list = new List<string>();
+                            candidatesByName[name] = list;
+                        }
+                        list.Add(file);
+                    }
                 }
-                else if (bootCampMsiPath == null && string.Equals(name, "BootCamp.msi", StringComparison.OrdinalIgnoreCase))
+                else if (msiPaths != null && string.Equals(name, "BootCamp.msi", StringComparison.OrdinalIgnoreCase))
                 {
-                    bootCampMsiPath = file;
+                    msiPaths.Add(file);
                 }
             }
 
-            if (foundDlls.Count < AppleLayoutDefinition.All.Count && bootCampMsiPath != null && File.Exists(bootCampMsiPath))
+            foreach (var kv in candidatesByName)
             {
+                var ordered = kv.Value
+                    .OrderByDescending(p => LooksLikeX64Folder(Path.GetDirectoryName(p) ?? ""))
+                    .ToList();
+
+                bool selected = false;
+                foreach (string candidate in ordered)
+                {
+                    if (BootCampArtifactHelper.IsX64PeFile(candidate, MinLayoutDllBytes, MaxLayoutDllBytes))
+                    {
+                        foundDlls[kv.Key] = candidate;
+                        selected = true;
+                        break;
+                    }
+                }
+
+                if (!selected)
+                {
+                    anyRejectedArch = true;
+                }
+            }
+        }
+
+        private Dictionary<string, string> SearchAndExtractDriversFromDirectory(string searchRoot, string tempDir, out bool anyRejectedArch)
+        {
+            anyRejectedArch = false;
+            var foundDlls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var msiPaths = new List<string>();
+
+            SelectBestX64Dlls(EnumerateFilesSafe(searchRoot), foundDlls, ref anyRejectedArch, msiPaths);
+
+            if (foundDlls.Count < AppleLayoutDefinition.All.Count && msiPaths.Count > 0)
+            {
+                var orderedMsis = msiPaths
+                    .Where(File.Exists)
+                    .OrderByDescending(p => LooksLikeX64Folder(Path.GetDirectoryName(p) ?? ""))
+                    .ToList();
+
                 string cabOutDir = Path.Combine(tempDir, "cab_extracted");
                 Directory.CreateDirectory(cabOutDir);
 
-                ExtractEmbeddedCabFromMsiStreaming(bootCampMsiPath, cabOutDir);
-
-                foreach (string file in EnumerateFilesSafe(cabOutDir))
+                for (int i = 0; i < orderedMsis.Count && foundDlls.Count < AppleLayoutDefinition.All.Count; i++)
                 {
-                    string name = Path.GetFileName(file);
-                    if (KnownDllNames.Contains(name) && !foundDlls.ContainsKey(name))
-                    {
-                        foundDlls[name] = file;
-                    }
+                    string msiOutDir = Path.Combine(cabOutDir, i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    ExtractEmbeddedCabFromMsiStreaming(orderedMsis[i], msiOutDir);
+                    SelectBestX64Dlls(EnumerateFilesSafe(msiOutDir), foundDlls, ref anyRejectedArch, msiPaths: null);
                 }
             }
 
@@ -355,131 +476,58 @@ namespace MagicKeyboardSuite.WinUI3.Services
         }
 
         /// <summary>
-        /// Busca y extrae el gabinete MSCF incrustado en BootCamp.msi por bloques de 64 KB sin cargar todo el MSI en RAM.
+        /// Extrae todos los gabinetes MSCF incrustados en BootCamp.msi (soportando streams OLE2/CFBF fragmentados)
+        /// y descomprime las librerías *A.dll con expand.exe.
         /// </summary>
         private static void ExtractEmbeddedCabFromMsiStreaming(string msiPath, string outputDir)
         {
             try
             {
-                byte[] sig = { (byte)'M', (byte)'S', (byte)'C', (byte)'F', 0, 0, 0, 0 };
-                using var msiStream = new FileStream(msiPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                long fileLen = msiStream.Length;
-                if (fileLen < 64) return;
-
-                long cabOffset = FindSignatureOffset(msiStream, sig);
-                if (cabOffset < 0 || cabOffset + 12 > fileLen) return;
-
-                msiStream.Position = cabOffset + 8;
-                byte[] lenBytes = new byte[4];
-                if (msiStream.Read(lenBytes, 0, 4) != 4) return;
-
-                int cabSize = BitConverter.ToInt32(lenBytes, 0);
-                if (cabSize <= 64 || cabSize > MaxEmbeddedCabBytes || cabOffset + cabSize > fileLen)
-                {
-                    return;
-                }
-
-                string cabPath = Path.Combine(outputDir, "BootCampEmbedded.cab");
-                msiStream.Position = cabOffset;
-                using (var cabOut = new FileStream(cabPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    byte[] copyBuf = new byte[65536];
-                    int remaining = cabSize;
-                    while (remaining > 0)
-                    {
-                        int toRead = Math.Min(copyBuf.Length, remaining);
-                        int read = msiStream.Read(copyBuf, 0, toRead);
-                        if (read <= 0) break;
-                        cabOut.Write(copyBuf, 0, read);
-                        remaining -= read;
-                    }
-                }
+                List<string> cabPaths = BootCampArtifactHelper.ExtractEmbeddedCabsFromMsi(msiPath, outputDir, MaxEmbeddedCabBytes);
+                if (cabPaths.Count == 0) return;
 
                 string expandExe = Path.Combine(Environment.SystemDirectory, "expand.exe");
                 if (!File.Exists(expandExe)) return;
 
-                var psi = new ProcessStartInfo
+                for (int i = 0; i < cabPaths.Count; i++)
                 {
-                    FileName = expandExe,
-                    Arguments = $"\"{cabPath}\" -F:*A.dll \"{outputDir}\"",
-                    CreateNoWindow = true,
-                    UseShellExecute = false
-                };
-                using var proc = Process.Start(psi);
-                proc?.WaitForExit(15000);
+                    string cabPath = cabPaths[i];
+                    string cabSubDir = Path.Combine(outputDir, $"cab_{i}");
+                    Directory.CreateDirectory(cabSubDir);
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = expandExe,
+                        Arguments = $"\"{cabPath}\" -F:*A.dll \"{cabSubDir}\"",
+                        CreateNoWindow = true,
+                        UseShellExecute = false
+                    };
+                    using var proc = Process.Start(psi);
+                    if (proc != null && !proc.WaitForExit(60000))
+                    {
+                        try { proc.Kill(); } catch { }
+                    }
+                }
             }
             catch
             {
             }
         }
 
-        private static long FindSignatureOffset(Stream stream, byte[] pattern)
-        {
-            const int chunkSize = 65536;
-            byte[] buffer = new byte[chunkSize + pattern.Length];
-            long basePos = 0;
-            int carry = 0;
-
-            stream.Position = 0;
-            while (true)
-            {
-                int bytesRead = stream.Read(buffer, carry, chunkSize);
-                if (bytesRead <= 0) break;
-
-                int total = carry + bytesRead;
-                int limit = total - pattern.Length;
-                for (int i = 0; i <= limit; i++)
-                {
-                    bool match = true;
-                    for (int j = 0; j < pattern.Length; j++)
-                    {
-                        if (buffer[i + j] != pattern[j])
-                        {
-                            match = false;
-                            break;
-                        }
-                    }
-                    if (match)
-                    {
-                        return basePos - carry + i;
-                    }
-                }
-
-                if (total >= pattern.Length - 1)
-                {
-                    carry = pattern.Length - 1;
-                    Buffer.BlockCopy(buffer, total - carry, buffer, 0, carry);
-                }
-                else
-                {
-                    carry = total;
-                }
-                basePos += bytesRead;
-            }
-            return -1;
-        }
-
         /// <summary>
-        /// Verifica que el archivo sea un PE firmado válidamente con Authenticode por Apple Inc. o Microsoft Corporation.
+        /// Verifica que el archivo sea un PE x64 firmado válidamente con Authenticode por Apple Inc. o Microsoft Corporation.
         /// </summary>
         private static bool VerifyTrustedLayoutDll(string filePath, out string sha256Hex)
         {
             sha256Hex = "";
             try
             {
-                var info = new FileInfo(filePath);
-                if (!info.Exists || info.Length < MinLayoutDllBytes || info.Length > MaxLayoutDllBytes)
+                if (!BootCampArtifactHelper.IsX64PeFile(filePath, MinLayoutDllBytes, MaxLayoutDllBytes))
                 {
                     return false;
                 }
 
                 using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    int b0 = fs.ReadByte();
-                    int b1 = fs.ReadByte();
-                    if (b0 != 'M' || b1 != 'Z') return false;
-
-                    fs.Position = 0;
                     using var sha = SHA256.Create();
                     sha256Hex = Convert.ToHexString(sha.ComputeHash(fs));
                 }
@@ -589,7 +637,14 @@ namespace MagicKeyboardSuite.WinUI3.Services
                 sb.AppendLine($"    if ((Get-FileHash -LiteralPath $secDll -Algorithm SHA256).Hash -ne '{expectedSha256}') {{ throw 'Hash mismatch for {drv.DllName}' }}");
                 sb.AppendLine("    $sig = Get-AuthenticodeSignature -LiteralPath $secDll");
                 sb.AppendLine("    if ($sig.Status -ne 'Valid') { throw 'Invalid Authenticode signature' }");
-                sb.AppendLine($"    Copy-Item -LiteralPath $secDll -Destination (Join-Path $sys32 '{drv.DllName}') -Force");
+                sb.AppendLine($"    $dstDll = Join-Path $sys32 '{drv.DllName}'");
+                sb.AppendLine("    $needCopy = $true");
+                sb.AppendLine("    if (Test-Path -LiteralPath $dstDll) {");
+                sb.AppendLine("        try {");
+                sb.AppendLine($"            if ((Get-FileHash -LiteralPath $dstDll -Algorithm SHA256).Hash -eq '{expectedSha256}') {{ $needCopy = $false }}");
+                sb.AppendLine("        } catch { }");
+                sb.AppendLine("    }");
+                sb.AppendLine("    if ($needCopy) { Copy-Item -LiteralPath $secDll -Destination $dstDll -Force }");
                 sb.AppendLine($"    $regPath = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts\\{drv.Klid}'");
                 sb.AppendLine("    if (-not (Test-Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }");
                 sb.AppendLine($"    Set-ItemProperty -Path $regPath -Name 'Layout Text' -Value '{textEsc}' -Type String");
@@ -613,7 +668,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
             {
                 return new BootCampImportResult(BootCampImportStatus.Success, verifiedDrivers.Count);
             }
-            return new BootCampImportResult(BootCampImportStatus.NotFound, 0);
+            return new BootCampImportResult(BootCampImportStatus.InstallFailed, 0);
         }
 
         /// <summary>
@@ -1015,31 +1070,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
 
         private static bool VerifyX64PeBinary(string sysPath)
         {
-            try
-            {
-                var info = new FileInfo(sysPath);
-                if (!info.Exists || info.Length < MinKernelSysBytes || info.Length > MaxKernelSysBytes)
-                {
-                    return false;
-                }
-
-                using var fs = new FileStream(sysPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                using var reader = new BinaryReader(fs);
-                if (reader.ReadUInt16() != 0x5A4D) return false;
-
-                fs.Position = 0x3C;
-                uint peOffset = reader.ReadUInt32();
-                if (peOffset < 0x40 || peOffset > info.Length - 24) return false;
-
-                fs.Position = peOffset;
-                uint peSig = reader.ReadUInt32();
-                ushort machine = reader.ReadUInt16();
-                return peSig == 0x00004550u && machine == ImageFileMachineAmd64;
-            }
-            catch
-            {
-                return false;
-            }
+            return BootCampArtifactHelper.IsX64PeFile(sysPath, MinKernelSysBytes, MaxKernelSysBytes);
         }
 
         private static string ComputeSha256Hex(string filePath)
@@ -1049,15 +1080,15 @@ namespace MagicKeyboardSuite.WinUI3.Services
             return Convert.ToHexString(sha.ComputeHash(fs));
         }
 
-        private static void PersistKernelInstallLog(string sourceLogPath)
-        {
-            PersistKernelLog(sourceLogPath, "bootcamp-driver-install.log");
-        }
-
-        private static void PersistKernelLog(string sourceLogPath, string targetFileName)
+        private static void PersistKernelLog(string targetFileName)
         {
             try
             {
+                string sourceLogPath = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                    "Logs",
+                    "MagicKeyboardSuite",
+                    targetFileName);
                 if (!File.Exists(sourceLogPath)) return;
                 string appDataDir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -1068,26 +1099,6 @@ namespace MagicKeyboardSuite.WinUI3.Services
             catch
             {
             }
-        }
-
-        private static int ReadRemovedCountOrDefault(string countPath, int fallback)
-        {
-            try
-            {
-                if (File.Exists(countPath))
-                {
-                    string raw = File.ReadAllText(countPath, Encoding.UTF8).Trim();
-                    if (int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int count) && count > 0)
-                    {
-                        return count;
-                    }
-                }
-            }
-            catch
-            {
-            }
-
-            return fallback;
         }
 
         public Task<BootCampUninstallResult> UninstallLayoutDriversAsync()
@@ -1114,14 +1125,10 @@ namespace MagicKeyboardSuite.WinUI3.Services
                 Directory.CreateDirectory(tempDir);
                 try
                 {
-                    string countPath = Path.Combine(tempDir, "removed_count.txt");
-                    string countPathEsc = countPath.Replace("'", "''");
-
                     var sb = new StringBuilder();
                     sb.AppendLine("param([Parameter(Mandatory = $true)][string]$SecureRoot)");
                     sb.AppendLine("$ErrorActionPreference = 'Stop'");
                     sb.AppendLine("$sys32 = Join-Path $env:SystemRoot 'System32'");
-                    sb.AppendLine($"$countFile = '{countPathEsc}'");
                     sb.AppendLine("Add-Type -TypeDefinition @\"");
                     sb.AppendLine("using System;");
                     sb.AppendLine("using System.Runtime.InteropServices;");
@@ -1166,9 +1173,11 @@ namespace MagicKeyboardSuite.WinUI3.Services
                     sb.AppendLine("    }");
                     sb.AppendLine("    if ($entryRemoved) { $removed++ }");
                     sb.AppendLine("}");
-                    sb.AppendLine("[System.IO.File]::WriteAllText($countFile, $removed.ToString([System.Globalization.CultureInfo]::InvariantCulture), [System.Text.Encoding]::UTF8)");
-                    sb.AppendLine("if ($rebootRequired) { exit 3010 }");
-                    sb.AppendLine("if ($removed -gt 0) { exit 0 }");
+                    sb.AppendLine("if ($removed -gt 0) {");
+                    sb.AppendLine("    $capped = [Math]::Min($removed, 99)");
+                    sb.AppendLine("    if ($rebootRequired) { exit (200 + $capped) }");
+                    sb.AppendLine("    exit (100 + $capped)");
+                    sb.AppendLine("}");
                     sb.AppendLine("exit 2");
 
                     string scriptPath = Path.Combine(tempDir, "uninstall_bootcamp_layouts.ps1");
@@ -1177,19 +1186,12 @@ namespace MagicKeyboardSuite.WinUI3.Services
                     string expectedScriptHash = Convert.ToHexString(SHA256.HashData(scriptBytes));
 
                     int? exitCode = RunElevatedScript(scriptPath, expectedScriptHash, ElevatedLayoutInstallTimeoutMs);
-                    if (exitCode == 0)
+                    if (BootCampArtifactHelper.TryDecodeUninstallExitCode(exitCode, out bool rebootRequired, out int removedCount))
                     {
                         return new BootCampUninstallResult(
                             BootCampUninstallStatus.Success,
-                            ReadRemovedCountOrDefault(countPath, fallback: 1),
-                            RebootRequired: false);
-                    }
-                    if (exitCode == 3010)
-                    {
-                        return new BootCampUninstallResult(
-                            BootCampUninstallStatus.Success,
-                            ReadRemovedCountOrDefault(countPath, fallback: 1),
-                            RebootRequired: true);
+                            removedCount,
+                            RebootRequired: rebootRequired);
                     }
                     if (exitCode == 2)
                     {
@@ -1220,13 +1222,8 @@ namespace MagicKeyboardSuite.WinUI3.Services
                 string runId = Guid.NewGuid().ToString("N");
                 string tempDir = Path.Combine(Path.GetTempPath(), "MKS_BootCamp_KDrvUninst_" + runId);
                 Directory.CreateDirectory(tempDir);
-                string logPath = Path.Combine(tempDir, "pnputil_uninstall.log");
                 try
                 {
-                    string logPathEsc = logPath.Replace("'", "''");
-                    string countPath = Path.Combine(tempDir, "removed_count.txt");
-                    string countPathEsc = countPath.Replace("'", "''");
-
                     var sb = new StringBuilder();
                     sb.AppendLine("param([Parameter(Mandatory = $true)][string]$SecureRoot)");
                     sb.AppendLine("$ErrorActionPreference = 'Stop'");
@@ -1234,8 +1231,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
                     sb.AppendLine("$pnputil = Join-Path $env:SystemRoot 'System32\\pnputil.exe'");
                     sb.AppendLine("$scExe = Join-Path $env:SystemRoot 'System32\\sc.exe'");
                     sb.AppendLine("$infDir = Join-Path $env:SystemRoot 'INF'");
-                    sb.AppendLine($"$logFile = '{logPathEsc}'");
-                    sb.AppendLine($"$countFile = '{countPathEsc}'");
+                    sb.AppendLine("$logFile = Join-Path $SecureRoot 'pnputil.log'");
                     sb.AppendLine("$oemSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)");
                     sb.AppendLine("$rebootRequired = $false");
                     sb.AppendLine("$removedCount = 0");
@@ -1331,30 +1327,38 @@ namespace MagicKeyboardSuite.WinUI3.Services
                     sb.AppendLine("        if ($hasRepoPkg) { continue }");
                     sb.AppendLine("        $svc = $devices | Where-Object { $_.ServiceName -ieq $svcName } | Select-Object -First 1");
                     sb.AppendLine("        if ($null -ne $svc) {");
-                    sb.AppendLine("            if ($svc.Status -eq [System.ServiceProcess.ServiceControllerStatus]::Stopped) {");
-                    sb.AppendLine("                $prevEap = $ErrorActionPreference");
-                    sb.AppendLine("                $ErrorActionPreference = 'Continue'");
-                    sb.AppendLine("                try {");
-                    sb.AppendLine("                    $scOut = (& $scExe delete $svcName 2>&1 | Out-String)");
-                    sb.AppendLine("                    $scExit = $LASTEXITCODE");
-                    sb.AppendLine("                } finally {");
-                    sb.AppendLine("                    $ErrorActionPreference = $prevEap");
+                    sb.AppendLine("            $prevEap = $ErrorActionPreference");
+                    sb.AppendLine("            $ErrorActionPreference = 'Continue'");
+                    sb.AppendLine("            try {");
+                    sb.AppendLine("                $scOut = (& $scExe delete $svcName 2>&1 | Out-String)");
+                    sb.AppendLine("                $scExit = $LASTEXITCODE");
+                    sb.AppendLine("            } finally {");
+                    sb.AppendLine("                $ErrorActionPreference = $prevEap");
+                    sb.AppendLine("            }");
+                    sb.AppendLine("            Add-Content -LiteralPath $logFile -Value \"[sc delete $svcName] exit=$scExit`n$scOut\" -Encoding UTF8 -ErrorAction SilentlyContinue");
+                    sb.AppendLine("            if ($scExit -eq 0 -or $scExit -eq 1072) {");
+                    sb.AppendLine("                if ($scExit -eq 1072 -or $svc.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped) {");
+                    sb.AppendLine("                    $rebootRequired = $true");
                     sb.AppendLine("                }");
-                    sb.AppendLine("                Add-Content -LiteralPath $logFile -Value \"[sc delete $svcName] exit=$scExit`n$scOut\" -Encoding UTF8 -ErrorAction SilentlyContinue");
-                    sb.AppendLine("                if ($scExit -eq 0 -and $deletedOemCount -eq 0) { $removedCount++ }");
-                    sb.AppendLine("            } else {");
-                    sb.AppendLine("                $rebootRequired = $true");
-                    sb.AppendLine("                Add-Content -LiteralPath $logFile -Value \"[$svcName] service still active ($($svc.Status)); reboot required.\" -Encoding UTF8 -ErrorAction SilentlyContinue");
+                    sb.AppendLine("                if ($deletedOemCount -eq 0) { $removedCount++ }");
                     sb.AppendLine("            }");
                     sb.AppendLine("        }");
                     sb.AppendLine("    }");
-                    sb.AppendLine("    [System.IO.File]::WriteAllText($countFile, $removedCount.ToString([System.Globalization.CultureInfo]::InvariantCulture), [System.Text.Encoding]::UTF8)");
                     sb.AppendLine("} catch {");
                     sb.AppendLine("    Add-Content -LiteralPath $logFile -Value (\"[ERROR] \" + $_.Exception.Message) -Encoding UTF8 -ErrorAction SilentlyContinue");
                     sb.AppendLine("    throw");
+                    sb.AppendLine("} finally {");
+                    sb.AppendLine("    try {");
+                    sb.AppendLine("        $mksLogDir = Join-Path $env:SystemRoot 'Logs\\MagicKeyboardSuite'");
+                    sb.AppendLine("        if (-not (Test-Path -LiteralPath $mksLogDir)) { New-Item -ItemType Directory -Path $mksLogDir -Force | Out-Null }");
+                    sb.AppendLine("        if (Test-Path -LiteralPath $logFile) { Copy-Item -LiteralPath $logFile -Destination (Join-Path $mksLogDir 'bootcamp-driver-uninstall.log') -Force -ErrorAction SilentlyContinue }");
+                    sb.AppendLine("    } catch { }");
                     sb.AppendLine("}");
-                    sb.AppendLine("if ($rebootRequired) { exit 3010 }");
-                    sb.AppendLine("if ($removedCount -gt 0) { exit 0 }");
+                    sb.AppendLine("if ($removedCount -gt 0) {");
+                    sb.AppendLine("    $capped = [Math]::Min($removedCount, 99)");
+                    sb.AppendLine("    if ($rebootRequired) { exit (200 + $capped) }");
+                    sb.AppendLine("    exit (100 + $capped)");
+                    sb.AppendLine("}");
                     sb.AppendLine("exit 2");
 
                     string scriptPath = Path.Combine(tempDir, "uninstall_bootcamp_kernel.ps1");
@@ -1363,19 +1367,12 @@ namespace MagicKeyboardSuite.WinUI3.Services
                     string expectedScriptHash = Convert.ToHexString(SHA256.HashData(scriptBytes));
 
                     int? exitCode = RunElevatedScript(scriptPath, expectedScriptHash, ElevatedKernelInstallTimeoutMs);
-                    if (exitCode == 0)
+                    if (BootCampArtifactHelper.TryDecodeUninstallExitCode(exitCode, out bool rebootRequired, out int removedCount))
                     {
                         return new BootCampUninstallResult(
                             BootCampUninstallStatus.Success,
-                            ReadRemovedCountOrDefault(countPath, fallback: 1),
-                            RebootRequired: false);
-                    }
-                    if (exitCode == 3010)
-                    {
-                        return new BootCampUninstallResult(
-                            BootCampUninstallStatus.Success,
-                            ReadRemovedCountOrDefault(countPath, fallback: 1),
-                            RebootRequired: true);
+                            removedCount,
+                            RebootRequired: rebootRequired);
                     }
                     if (exitCode == 2)
                     {
@@ -1389,7 +1386,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
                 }
                 finally
                 {
-                    PersistKernelLog(logPath, "bootcamp-driver-uninstall.log");
+                    PersistKernelLog("bootcamp-driver-uninstall.log");
                     try { Directory.Delete(tempDir, true); } catch { }
                 }
             });
@@ -1399,14 +1396,12 @@ namespace MagicKeyboardSuite.WinUI3.Services
             IReadOnlyList<VerifiedKernelPackage> packages,
             string tempDir)
         {
-            string logPath = Path.Combine(tempDir, "pnputil_install.log");
-            string logPathEsc = logPath.Replace("'", "''");
             var sb = new StringBuilder();
             sb.AppendLine("param([Parameter(Mandatory = $true)][string]$SecureRoot)");
             sb.AppendLine("$ErrorActionPreference = 'Stop'");
             sb.AppendLine("$secDir = Join-Path $SecureRoot 'kdrv'");
             sb.AppendLine("$pnputil = Join-Path $env:SystemRoot 'System32\\pnputil.exe'");
-            sb.AppendLine($"$logFile = '{logPathEsc}'");
+            sb.AppendLine("$logFile = Join-Path $SecureRoot 'pnputil.log'");
             sb.AppendLine("New-Item -ItemType Directory -Path $secDir -Force | Out-Null");
             sb.AppendLine("$rebootRequired = $false");
             sb.AppendLine("try {");
@@ -1453,6 +1448,11 @@ namespace MagicKeyboardSuite.WinUI3.Services
             sb.AppendLine("    Add-Content -LiteralPath $logFile -Value (\"[ERROR] \" + $_.Exception.Message) -Encoding UTF8 -ErrorAction SilentlyContinue");
             sb.AppendLine("    throw");
             sb.AppendLine("} finally {");
+            sb.AppendLine("    try {");
+            sb.AppendLine("        $mksLogDir = Join-Path $env:SystemRoot 'Logs\\MagicKeyboardSuite'");
+            sb.AppendLine("        if (-not (Test-Path -LiteralPath $mksLogDir)) { New-Item -ItemType Directory -Path $mksLogDir -Force | Out-Null }");
+            sb.AppendLine("        if (Test-Path -LiteralPath $logFile) { Copy-Item -LiteralPath $logFile -Destination (Join-Path $mksLogDir 'bootcamp-driver-install.log') -Force -ErrorAction SilentlyContinue }");
+            sb.AppendLine("    } catch { }");
             sb.AppendLine("    Remove-Item -LiteralPath $secDir -Recurse -Force -ErrorAction SilentlyContinue");
             sb.AppendLine("}");
             sb.AppendLine("if ($rebootRequired) { exit 3010 }");
@@ -1479,7 +1479,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
             }
             finally
             {
-                PersistKernelInstallLog(logPath);
+                PersistKernelLog("bootcamp-driver-install.log");
             }
         }
 

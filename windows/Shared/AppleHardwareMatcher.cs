@@ -12,7 +12,7 @@ namespace MagicKeyboardSuite.Shared
     {
         public const uint AppleUsbVendorId = 0x05AC;
         public const uint AppleBtVendorId = 0x004C;
-        public const string AgentMutexName = @"Global\MagicKeyboardSuite_Agent_Hook_v1";
+        public const string AgentMutexName = @"Local\MagicKeyboardSuite_Agent_Hook_v1";
         public const string ReloadSettingsMessageName = "MagicKeyboardSuite_ReloadSettings";
 
         private static readonly Regex AppleVidInPathRegex = new Regex(
@@ -56,6 +56,19 @@ namespace MagicKeyboardSuite.Shared
         {
             if (string.IsNullOrWhiteSpace(devicePath)) return false;
             return AppleVidInPathRegex.IsMatch(devicePath);
+        }
+
+        public static bool IsBluetoothDevicePath(string? devicePath)
+        {
+            if (string.IsNullOrWhiteSpace(devicePath)) return false;
+            string upper = devicePath!.ToUpperInvariant();
+            return upper.Contains("BTHENUM") ||
+                   upper.Contains("BTHLE") ||
+                   upper.Contains("BLUETOOTH") ||
+                   upper.Contains("00001124-0000-1000-8000-00805F9B34FB") ||
+                   upper.Contains("00001812-0000-1000-8000-00805F9B34FB") ||
+                   upper.Contains("VID&") ||
+                   upper.Contains("VID_004C");
         }
 
         public static bool IsNonKeyboardAccessory(string? name)
@@ -163,6 +176,14 @@ namespace MagicKeyboardSuite.Shared
             foreach (var lay in AppleLayoutDefinition.All)
             {
                 if (!lay.LangRegex.Contains("-") && Regex.IsMatch(target, lay.LangRegex, RegexOptions.IgnoreCase))
+                {
+                    return lay.Klid;
+                }
+            }
+
+            foreach (var lay in AppleLayoutDefinition.All)
+            {
+                if (string.Equals(lay.Klid, "a0000409", StringComparison.OrdinalIgnoreCase))
                 {
                     return lay.Klid;
                 }

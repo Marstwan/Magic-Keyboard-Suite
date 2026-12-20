@@ -57,6 +57,23 @@ class GenerateSharedResourcesTests(unittest.TestCase):
     def test_fallback_language_is_english(self):
         self.assertEqual(generate.FALLBACK_LANG, "en")
 
+    def test_macos_build_script_supports_universal_binary(self):
+        script = (ROOT / "macos" / "build.sh").read_text(encoding="utf-8")
+        self.assertIn("arm64", script)
+        self.assertIn("x86_64", script)
+        self.assertIn("lipo -create", script)
+
+    def test_windows_msi_launches_apps_via_explorer(self):
+        tree = ET.parse(ROOT / "windows" / "Installer" / "Package.wxs")
+        root = tree.getroot()
+        ns = {"wix": "http://wixtoolset.org/schemas/v4/wxs"}
+        actions = {
+            elem.attrib["Id"]: elem.attrib.get("ExeCommand", "")
+            for elem in root.findall(".//wix:CustomAction", ns)
+        }
+        self.assertIn("explorer.exe", actions.get("LaunchAgent", "").lower())
+        self.assertIn("explorer.exe", actions.get("LaunchApp", "").lower())
+
     def test_cli_check_passes(self):
         proc = subprocess.run(
             [sys.executable, str(ROOT / "shared" / "tools" / "generate.py"), "--check"],

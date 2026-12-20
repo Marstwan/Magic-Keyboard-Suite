@@ -141,13 +141,36 @@ namespace MagicKeyboardSuite
         {
             try
             {
-                foreach (Process existing in Process.GetProcessesByName("MagicKeyboardSuite"))
+                int currentSessionId;
+                using (Process current = Process.GetCurrentProcess())
                 {
-                    if (existing.MainWindowHandle != IntPtr.Zero)
+                    currentSessionId = current.SessionId;
+                }
+
+                Process[] existingProcs = Process.GetProcessesByName("MagicKeyboardSuite");
+                try
+                {
+                    foreach (Process existing in existingProcs)
                     {
-                        ShowWindow(existing.MainWindowHandle, 9); // SW_RESTORE
-                        SetForegroundWindow(existing.MainWindowHandle);
-                        return;
+                        try
+                        {
+                            if (existing.SessionId == currentSessionId && existing.MainWindowHandle != IntPtr.Zero)
+                            {
+                                ShowWindow(existing.MainWindowHandle, 9); // SW_RESTORE
+                                SetForegroundWindow(existing.MainWindowHandle);
+                                return;
+                            }
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+                finally
+                {
+                    foreach (Process existing in existingProcs)
+                    {
+                        existing.Dispose();
                     }
                 }
 

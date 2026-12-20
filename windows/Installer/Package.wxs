@@ -63,10 +63,10 @@
 
     <!-- Abrir el agente y la app al terminar una instalación interactiva (no en desinstalación ni en modo silencioso) -->
     <CustomAction Id="LaunchAgent" Directory="INSTALLFOLDER"
-                  ExeCommand="&quot;[INSTALLFOLDER]MagicKeyboardAgent.exe&quot;"
+                  ExeCommand="&quot;[WindowsFolder]explorer.exe&quot; &quot;[INSTALLFOLDER]MagicKeyboardAgent.exe&quot;"
                   Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
     <CustomAction Id="LaunchApp" Directory="APPFOLDER"
-                  ExeCommand="&quot;[APPFOLDER]MagicKeyboardSuite.exe&quot;"
+                  ExeCommand="&quot;[WindowsFolder]explorer.exe&quot; &quot;[APPFOLDER]MagicKeyboardSuite.exe&quot;"
                   Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
     <InstallExecuteSequence>
       <Custom Action="LaunchAgent" After="InstallFinalize" Condition="NOT Installed AND NOT (REMOVE~=&quot;ALL&quot;) AND UILevel &gt; 3" />

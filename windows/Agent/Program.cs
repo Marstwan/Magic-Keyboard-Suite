@@ -38,15 +38,35 @@ namespace MagicKeyboardSuite
                 return;
             }
 
-            _mutex = new Mutex(true, AppleHardwareMatcher.AgentMutexName, out bool createdNew);
-            if (!createdNew)
+            bool createdNew;
+            try
+            {
+                _mutex = new Mutex(true, AppleHardwareMatcher.AgentMutexName, out createdNew);
+            }
+            catch (UnauthorizedAccessException)
             {
                 return;
             }
 
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MagicKeyboardContext());
+            if (!createdNew)
+            {
+                _mutex.Dispose();
+                _mutex = null;
+                return;
+            }
+
+            try
+            {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new MagicKeyboardContext());
+            }
+            finally
+            {
+                try { _mutex?.ReleaseMutex(); } catch { }
+                _mutex?.Dispose();
+                _mutex = null;
+            }
         }
     }
 }

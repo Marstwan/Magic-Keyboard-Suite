@@ -98,6 +98,7 @@ namespace MagicKeyboardSuite.Shared
                 ["layout.drivers.success"] = "S'han instal·lat correctament {0} disposicions oficials d'Apple.",
                 ["layout.drivers.notFound"] = "No s'ha trobat BootCamp.msi ni els drivers de teclat (*A.dll) a la ruta seleccionada.",
                 ["layout.drivers.invalidSignature"] = "S'han rebutjat els fitxers perquè la seva signatura digital Authenticode d'Apple/Microsoft no és vàlida.",
+                ["layout.drivers.installError"] = "No s'ha pogut completar la instal·lació de les disposicions d'Apple (permís UAC cancel·lat o error d'accés).",
                 ["layout.iso.title"] = "Tecles ISO [º ª \\] i [< >]",
                 ["layout.iso.subtitle"] = "[º ª \\] al costat de l'1 i [< >] al costat de Majúscules esquerre, igual a macOS i a Windows",
                 ["layout.option.title"] = "Option (⌥) esquerra per a símbols (@ # € [ ] { } \\ | ~)",
@@ -195,7 +196,7 @@ namespace MagicKeyboardSuite.Shared
                 ["onboarding.step2.title"] = "2. Cada tecla coincideix amb el que hi té imprès",
                 ["onboarding.step2.body"] = "La disposició oficial d'Apple i la correcció ISO col·loquen [º ª \\] al costat de l'1 i [< >] al costat de Majúscules esquerre. A més, Option (⌥) esquerra escriu @ # € [ ] { } \\ | ~ exactament igual en tots dos sistemes.",
                 ["onboarding.step3.title"] = "3. Les teves dreceres de Mac funcionen igual en tots dos equips",
-                ["onboarding.step3.body"] = "Utilitza Command (⌘) + C/V/X/Z/A/S/F/T/W, ⌘ + Tab per canviar d'aplicació, Fn + Retrocés per a Supr (esborrar cap endavant) i ⌘ + fletxes per a Inici/Fi.",
+                ["onboarding.step3.body"] = "Utilitza Command (⌘) + C/V/X/Z/A/S/F/T/W, ⌘ + Tab per canviar d'aplicació, Fn + Retrocés per a Supr (esborrar cap endavant), ⌘ + fletxes per a Inici/Fi i F7–F12 com a controls multimèdia.",
                 ["onboarding.reopenHint"] = "Pots tornar a veure aquesta guia quan vulguis des del botó «Veure guia de benvinguda» a la pestanya Guia.",
                 ["onboarding.startButton"] = "Començar a utilitzar Magic Keyboard Suite",
                 ["onboarding.reopenButton"] = "Veure guia de benvinguda…",
@@ -277,6 +278,7 @@ namespace MagicKeyboardSuite.Shared
                 ["layout.drivers.success"] = "Se han instalado correctamente {0} disposiciones oficiales de Apple.",
                 ["layout.drivers.notFound"] = "No se ha encontrado BootCamp.msi ni los drivers de teclado (*A.dll) en la ruta seleccionada.",
                 ["layout.drivers.invalidSignature"] = "Se han rechazado los archivos porque su firma digital Authenticode de Apple/Microsoft no es válida.",
+                ["layout.drivers.installError"] = "No se pudo completar la instalación de las disposiciones de Apple (permiso UAC cancelado o error de acceso).",
                 ["layout.iso.title"] = "Teclas ISO [º ª \\] y [< >]",
                 ["layout.iso.subtitle"] = "[º ª \\] junto al 1 y [< >] junto al Mayús izquierdo, igual en macOS y en Windows",
                 ["layout.option.title"] = "Option (⌥) izquierda para símbolos (@ # € [ ] { } \\ | ~)",
@@ -456,6 +458,7 @@ namespace MagicKeyboardSuite.Shared
                 ["layout.drivers.success"] = "Successfully installed {0} official Apple keyboard layouts.",
                 ["layout.drivers.notFound"] = "Could not find BootCamp.msi or keyboard driver files (*A.dll) in the selected location.",
                 ["layout.drivers.invalidSignature"] = "Files were rejected because their Apple/Microsoft Authenticode digital signature is missing or invalid.",
+                ["layout.drivers.installError"] = "Could not complete the Apple keyboard layouts installation (UAC cancelled or access error).",
                 ["layout.iso.title"] = "ISO keys [º ª \\] and [< >]",
                 ["layout.iso.subtitle"] = "[º ª \\] next to 1 and [< >] next to left Shift, the same on macOS and Windows",
                 ["layout.option.title"] = "Left Option (⌥) for symbols (@ # € [ ] { } \\ | ~)",
@@ -643,6 +646,7 @@ namespace MagicKeyboardSuite.Shared
         public static string LayoutDriversSuccess(object a0) => T("layout.drivers.success", a0);
         public static string LayoutDriversNotFound => T("layout.drivers.notFound");
         public static string LayoutDriversInvalidSignature => T("layout.drivers.invalidSignature");
+        public static string LayoutDriversInstallError => T("layout.drivers.installError");
         public static string LayoutIsoTitle => T("layout.iso.title");
         public static string LayoutIsoSubtitle => T("layout.iso.subtitle");
         public static string LayoutOptionTitle => T("layout.option.title");

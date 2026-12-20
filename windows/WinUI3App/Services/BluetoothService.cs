@@ -305,10 +305,11 @@ namespace MagicKeyboardSuite.WinUI3.Services
             return false;
         }
 
-        private static (bool HasActiveAppleKeyboard, List<string> ActiveDevicePaths) GetActiveAppleHidStatus()
+        private static (bool HasActiveAppleBtHid, bool HasActiveAppleUsbHid, List<string> ActiveDevicePaths) GetActiveAppleHidStatus()
         {
             var paths = new List<string>();
-            bool hasApple = false;
+            bool hasAppleBt = false;
+            bool hasAppleUsb = false;
 
             try
             {
@@ -328,13 +329,21 @@ namespace MagicKeyboardSuite.WinUI3.Services
                             if (len > 0)
                             {
                                 var sb = new StringBuilder((int)len + 1);
-                                if (GetRawInputDeviceInfo(item.hDevice, 0x20000007, sb, ref len) > 0)
+                                uint res = GetRawInputDeviceInfo(item.hDevice, 0x20000007, sb, ref len);
+                                if (res != uint.MaxValue && res > 0)
                                 {
                                     string path = sb.ToString().ToUpperInvariant();
                                     paths.Add(path);
                                     if (AppleHardwareMatcher.IsAppleDevicePath(path))
                                     {
-                                        hasApple = true;
+                                        if (AppleHardwareMatcher.IsBluetoothDevicePath(path))
+                                        {
+                                            hasAppleBt = true;
+                                        }
+                                        else
+                                        {
+                                            hasAppleUsb = true;
+                                        }
                                     }
                                 }
                             }
@@ -344,27 +353,33 @@ namespace MagicKeyboardSuite.WinUI3.Services
             }
             catch { }
 
-            try
+            if (paths.Count == 0)
             {
-                using var key = Registry.CurrentUser.OpenSubKey(SettingsKeys.RegistryPath, false);
-                if (key != null)
+                try
                 {
-                    long ticks = Convert.ToInt64(key.GetValue("LastAppleKeyUtcTicks", 0L));
-                    string lastPath = Convert.ToString(key.GetValue("LastAppleDevicePath", ""))?.ToUpperInvariant() ?? "";
-                    if (!string.IsNullOrEmpty(lastPath) && !paths.Contains(lastPath))
+                    using var key = Registry.CurrentUser.OpenSubKey(SettingsKeys.RegistryPath, false);
+                    if (key != null)
                     {
-                        paths.Add(lastPath);
-                    }
-                    if (ticks > 0 && (DateTime.UtcNow.Ticks - ticks) < TimeSpan.FromMinutes(10).Ticks &&
-                        AppleHardwareMatcher.IsAppleDevicePath(lastPath))
-                    {
-                        hasApple = true;
+                        long ticks = Convert.ToInt64(key.GetValue("LastAppleKeyUtcTicks", 0L));
+                        string lastPath = Convert.ToString(key.GetValue("LastAppleDevicePath", ""))?.ToUpperInvariant() ?? "";
+                        if (ticks > 0 && (DateTime.UtcNow.Ticks - ticks) < TimeSpan.FromSeconds(15).Ticks &&
+                            AppleHardwareMatcher.IsAppleDevicePath(lastPath))
+                        {
+                            if (AppleHardwareMatcher.IsBluetoothDevicePath(lastPath))
+                            {
+                                hasAppleBt = true;
+                            }
+                            else
+                            {
+                                hasAppleUsb = true;
+                            }
+                        }
                     }
                 }
+                catch { }
             }
-            catch { }
 
-            return (hasApple, paths);
+            return (hasAppleBt, hasAppleUsb, paths);
         }
 
         public async Task<IReadOnlyList<BluetoothKeyboardItem>> GetKeyboardsAsync(bool forceRefresh = false, bool includeUnpairedNearby = false)
@@ -377,9 +392,21 @@ namespace MagicKeyboardSuite.WinUI3.Services
                         AepBluetoothSelector,
                         RequestedProperties,
                         DeviceInformationKind.AssociationEndpoint);
+                    var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var dev in devices)
                     {
+                        seenIds.Add(dev.Id);
                         UpsertFromDeviceInformation(dev);
+                    }
+                    if (forceRefresh)
+                    {
+                        foreach (string cachedId in _cache.Keys)
+                        {
+                            if (!seenIds.Contains(cachedId))
+                            {
+                                _cache.TryRemove(cachedId, out _);
+                            }
+                        }
                     }
                     _initialEnumerationDone = true;
                 }
@@ -388,7 +415,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
 
             var known = LoadKnownKeyboards();
             bool knownChanged = false;
-            var (hasActiveAppleHid, activeHidPaths) = GetActiveAppleHidStatus();
+            var (hasActiveAppleBtHid, hasActiveAppleUsbHid, activeHidPaths) = GetActiveAppleHidStatus();
 
             var candidates = new List<(BluetoothKeyboardItem Item, string ContainerId)>();
             var endpointsSnapshot = _cache.Values.ToList();
@@ -481,7 +508,7 @@ namespace MagicKeyboardSuite.WinUI3.Services
                 deduplicated.Add(entry.Item);
             }
 
-            if (hasActiveAppleHid &&
+            if (hasActiveAppleBtHid &&
                 !deduplicated.Any(d => d.IsAppleKeyboard && d.State == KeyboardConnectionState.Connected))
             {
                 int idx = deduplicated.FindIndex(d => d.IsAppleKeyboard && d.State == KeyboardConnectionState.PairedDisconnected);
@@ -503,25 +530,27 @@ namespace MagicKeyboardSuite.WinUI3.Services
                         BatteryPercent = current.BatteryPercent ?? fallbackBat
                     };
                 }
-                else if (PassesFilter(isApple: true, isKeyboard: true))
+            }
+
+            if (hasActiveAppleUsbHid && PassesFilter(isApple: true, isKeyboard: true))
+            {
+                deduplicated.Add(new BluetoothKeyboardItem
                 {
-                    deduplicated.Add(new BluetoothKeyboardItem
-                    {
-                        Name = "Magic Keyboard",
-                        MacAddress = "USB",
-                        DeviceId = "USB",
-                        State = KeyboardConnectionState.Connected,
-                        IsKeyboardClass = true,
-                        IsAppleKeyboard = true
-                    });
-                }
+                    Name = "Magic Keyboard",
+                    MacAddress = "USB",
+                    DeviceId = "USB",
+                    State = KeyboardConnectionState.Connected,
+                    IsKeyboardClass = true,
+                    IsAppleKeyboard = true
+                });
             }
 
             if (_settings.RememberReleased && PassesFilter(isApple: true, isKeyboard: true))
             {
                 foreach (var kv in known.ToList())
                 {
-                    if (AppleHardwareMatcher.IsNonKeyboardAccessory(kv.Value))
+                    if (string.Equals(kv.Key, "USB", StringComparison.OrdinalIgnoreCase) ||
+                        AppleHardwareMatcher.IsNonKeyboardAccessory(kv.Value))
                     {
                         known.Remove(kv.Key);
                         knownChanged = true;
@@ -556,6 +585,11 @@ namespace MagicKeyboardSuite.WinUI3.Services
 
         public async Task<bool> ReleaseForPeerAsync(BluetoothKeyboardItem item)
         {
+            if (string.Equals(item.MacAddress, "USB", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
             StatusUpdated?.Invoke(L10n.StatusReleasingTitle(item.Name), L10n.StatusReleasingBody, false);
 
             var known = LoadKnownKeyboards();
@@ -601,6 +635,11 @@ namespace MagicKeyboardSuite.WinUI3.Services
 
         public async Task<bool> ConnectOrPairAsync(BluetoothKeyboardItem item)
         {
+            if (string.Equals(item.MacAddress, "USB", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
             StatusUpdated?.Invoke(L10n.StatusConnectingTitle(item.Name), L10n.StatusConnectingBody, false);
 
             try

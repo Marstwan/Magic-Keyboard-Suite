@@ -11,6 +11,7 @@ final class InputSourceService: ObservableObject {
 
     private var observer: NSObjectProtocol?
     private var isSwitching: Bool = false
+    private var switchGeneration: Int = 0
 
     init() {
         refreshCurrentInputSource()
@@ -62,23 +63,31 @@ final class InputSourceService: ObservableObject {
             return
         }
 
-        // Solo comparar el idioma principal (el primero de la lista), ya que macOS incluye decenas de idiomas secundarios en cada layout
+        // Solo comparar el idioma principal (el primero de la lista), priorizando variantes regionales (p. ej. en-GB, de-CH, nl-BE)
         let langs = languagesProperty(src)
-        if let primary = langs.first?.lowercased(),
-           let byLang = AppleLayoutDefinition.all.first(where: {
-               let target = $0.primaryLang.lowercased()
-               return primary == target || primary.hasPrefix(target + "-")
-           }) {
-            if currentKlid != byLang.klid {
-                currentKlid = byLang.klid
+        if let primary = langs.first?.lowercased() {
+            let regionalMatch = AppleLayoutDefinition.all.first(where: {
+                let target = $0.primaryLang.lowercased()
+                return target.contains("-") && (primary == target || primary.hasPrefix(target + "-"))
+            })
+            let generalMatch = AppleLayoutDefinition.all.first(where: {
+                let target = $0.primaryLang.lowercased()
+                return !target.contains("-") && (primary == target || primary.hasPrefix(target + "-"))
+            })
+            if let byLang = regionalMatch ?? generalMatch {
+                if currentKlid != byLang.klid {
+                    currentKlid = byLang.klid
+                }
+                SettingsService.shared.syncSelectedLayoutFromSystem(byLang.klid)
             }
-            SettingsService.shared.syncSelectedLayoutFromSystem(byLang.klid)
         }
     }
 
     /// Activa en macOS la disposición de teclado correspondiente al KLID elegido.
     func selectLayout(klid: String) {
         guard let def = AppleLayoutDefinition.all.first(where: { $0.klid == klid }) else { return }
+        switchGeneration += 1
+        let gen = switchGeneration
         isSwitching = true
 
         if let target = findMatchingInputSource(for: def) {
@@ -98,7 +107,7 @@ final class InputSourceService: ObservableObject {
 
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 450_000_000)
-            guard let self = self else { return }
+            guard let self = self, self.switchGeneration == gen else { return }
             self.isSwitching = false
             self.refreshCurrentInputSource()
         }

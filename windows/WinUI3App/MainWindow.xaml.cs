@@ -119,6 +119,7 @@ namespace MagicKeyboardSuite.WinUI3
             ApplyLocalizedStrings();
             PopulateControls();
             LoadCurrentSettingsIntoUI();
+            OnboardingOverlay.Visibility = _settings.HasSeenOnboarding ? Visibility.Collapsed : Visibility.Visible;
 
             _bluetooth.DevicesChanged += () =>
             {
@@ -163,6 +164,46 @@ namespace MagicKeyboardSuite.WinUI3
             _ = RefreshBluetoothKeyboardsAsync();
         }
 
+        private static bool HasAgentProcessInCurrentSession()
+        {
+            Process[] procs = Array.Empty<Process>();
+            try
+            {
+                int currentSessionId;
+                using (Process current = Process.GetCurrentProcess())
+                {
+                    currentSessionId = current.SessionId;
+                }
+
+                procs = Process.GetProcessesByName("MagicKeyboardAgent");
+                foreach (Process proc in procs)
+                {
+                    try
+                    {
+                        if (proc.SessionId == currentSessionId)
+                        {
+                            return true;
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+                return false;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                foreach (Process proc in procs)
+                {
+                    proc.Dispose();
+                }
+            }
+        }
+
         private static bool IsAgentRunning()
         {
             try
@@ -172,11 +213,15 @@ namespace MagicKeyboardSuite.WinUI3
                     existingMutex.Dispose();
                     return true;
                 }
-                return Process.GetProcessesByName("MagicKeyboardAgent").Length > 0;
+                return HasAgentProcessInCurrentSession();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return true;
             }
             catch
             {
-                return Process.GetProcessesByName("MagicKeyboardAgent").Length > 0;
+                return HasAgentProcessInCurrentSession();
             }
         }
 
@@ -421,8 +466,6 @@ namespace MagicKeyboardSuite.WinUI3
                 .FirstOrDefault(x => string.Equals(x.item.Klid, _settings.PreferredKlid, StringComparison.OrdinalIgnoreCase)).index;
             LayoutComboBox.SelectedIndex = idx;
             UpdateFooterLayoutText();
-
-            OnboardingOverlay.Visibility = _settings.HasSeenOnboarding ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void UpdateFooterLayoutText()
@@ -494,18 +537,32 @@ namespace MagicKeyboardSuite.WinUI3
                     onRelease: async () =>
                     {
                         _busyMac = kbd.MacAddress;
-                        await RefreshBluetoothKeyboardsAsync();
-                        await _bluetooth.ReleaseForPeerAsync(kbd);
-                        _busyMac = null;
-                        await RefreshBluetoothKeyboardsAsync();
+                        try
+                        {
+                            await RefreshBluetoothKeyboardsAsync();
+                            await _bluetooth.ReleaseForPeerAsync(kbd);
+                        }
+                        catch { }
+                        finally
+                        {
+                            _busyMac = null;
+                            try { await RefreshBluetoothKeyboardsAsync(); } catch { }
+                        }
                     },
                     onConnect: async () =>
                     {
                         _busyMac = kbd.MacAddress;
-                        await RefreshBluetoothKeyboardsAsync();
-                        await _bluetooth.ConnectOrPairAsync(kbd);
-                        _busyMac = null;
-                        await RefreshBluetoothKeyboardsAsync();
+                        try
+                        {
+                            await RefreshBluetoothKeyboardsAsync();
+                            await _bluetooth.ConnectOrPairAsync(kbd);
+                        }
+                        catch { }
+                        finally
+                        {
+                            _busyMac = null;
+                            try { await RefreshBluetoothKeyboardsAsync(); } catch { }
+                        }
                     });
                 KeyboardsCardsContainer.Children.Add(card);
             }
@@ -543,33 +600,45 @@ namespace MagicKeyboardSuite.WinUI3
             await RefreshBluetoothKeyboardsAsync(forceRefresh: true);
         }
 
-        private async void OnAppLanguageChanged(object sender, SelectionChangedEventArgs e)
+        private async Task ApplyAppLanguageSelectionAsync()
         {
-            if (_isLoading) return;
             SaveUISettings();
 
             _isLoading = true;
-            ApplyLocalizedStrings();
-            PopulateControls();
-            LoadCurrentSettingsIntoUI();
-            _isLoading = false;
+            try
+            {
+                ApplyLocalizedStrings();
+                PopulateControls();
+                LoadCurrentSettingsIntoUI();
+            }
+            finally
+            {
+                _isLoading = false;
+            }
 
             await RefreshBluetoothKeyboardsAsync();
+        }
+
+        private async void OnAppLanguageChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isLoading) return;
+            await ApplyAppLanguageSelectionAsync();
         }
 
         private async void OnOnboardingLanguageChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_isLoading) return;
-            AppLanguageComboBox.SelectedIndex = OnboardingLanguageComboBox.SelectedIndex;
-            SaveUISettings();
-
             _isLoading = true;
-            ApplyLocalizedStrings();
-            PopulateControls();
-            LoadCurrentSettingsIntoUI();
-            _isLoading = false;
+            try
+            {
+                AppLanguageComboBox.SelectedIndex = OnboardingLanguageComboBox.SelectedIndex;
+            }
+            finally
+            {
+                _isLoading = false;
+            }
 
-            await RefreshBluetoothKeyboardsAsync();
+            await ApplyAppLanguageSelectionAsync();
         }
 
         private void OnLayoutSelectionChanged(object sender, SelectionChangedEventArgs e) => SaveUISettings();
@@ -610,9 +679,12 @@ namespace MagicKeyboardSuite.WinUI3
         {
             try
             {
+                var xamlRoot = this.Content?.XamlRoot;
+                if (xamlRoot is null) return false;
+
                 var dialog = new ContentDialog
                 {
-                    XamlRoot = this.Content.XamlRoot,
+                    XamlRoot = xamlRoot,
                     Title = title,
                     Content = new TextBlock
                     {
@@ -666,8 +738,7 @@ namespace MagicKeyboardSuite.WinUI3
 
                 if (file.Path.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
                 {
-                    string parentDir = Path.GetDirectoryName(file.Path) ?? file.Path;
-                    await RunDriversImportAsync(() => _bootCampDrivers.ImportFromFolderAsync(parentDir));
+                    await RunDriversImportAsync(() => _bootCampDrivers.ImportFromMsiFileAsync(file.Path));
                 }
                 else
                 {
@@ -721,7 +792,7 @@ namespace MagicKeyboardSuite.WinUI3
             }
             catch
             {
-                importResult = new BootCampImportResult(BootCampImportStatus.NotFound, 0);
+                importResult = new BootCampImportResult(BootCampImportStatus.InstallFailed, 0);
             }
             finally
             {
@@ -765,6 +836,18 @@ namespace MagicKeyboardSuite.WinUI3
                 LayoutStatusInfoBar.IsOpen = true;
                 DriversSubtitleText.Text = L10n.LayoutDriversInvalidSignature;
                 OnboardingDriversSubtitleText.Text = L10n.LayoutDriversInvalidSignature;
+            }
+            else if (importResult.Status == BootCampImportStatus.InstallFailed)
+            {
+                StatusInfoBar.Severity = InfoBarSeverity.Error;
+                StatusInfoBar.Title = L10n.LayoutDriversTitle;
+                StatusInfoBar.Message = L10n.LayoutDriversInstallError;
+                LayoutStatusInfoBar.Severity = InfoBarSeverity.Error;
+                LayoutStatusInfoBar.Title = L10n.LayoutDriversTitle;
+                LayoutStatusInfoBar.Message = L10n.LayoutDriversInstallError;
+                LayoutStatusInfoBar.IsOpen = true;
+                DriversSubtitleText.Text = L10n.LayoutDriversInstallError;
+                OnboardingDriversSubtitleText.Text = L10n.LayoutDriversInstallError;
             }
             else
             {

@@ -84,6 +84,7 @@
   "layout.drivers.success": "Se han instalado correctamente {0} disposiciones oficiales de Apple.",
   "layout.drivers.notFound": "No se ha encontrado BootCamp.msi ni los drivers de teclado (*A.dll) en la ruta seleccionada.",
   "layout.drivers.invalidSignature": "Se han rechazado los archivos porque su firma digital Authenticode de Apple/Microsoft no es válida.",
+  "layout.drivers.installError": "No se pudo completar la instalación de las disposiciones de Apple (permiso UAC cancelado o error de acceso).",
   "layout.iso.title": "Teclas ISO [º ª \\] y [< >]",
   "layout.iso.subtitle": "[º ª \\] junto al 1 y [< >] junto al Mayús izquierdo, igual en macOS y en Windows",
   "layout.option.title": "Option (⌥) izquierda para símbolos (@ # € [ ] { } \\ | ~)",

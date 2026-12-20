@@ -108,6 +108,7 @@ final class BluetoothService: ObservableObject {
     @Published var statusTitle: String = L10n.statusIdleTitle
     @Published var statusMessage: String = L10n.statusIdleBody
     @Published var statusIsSuccess: Bool = false
+    @Published var uninstallErrorMessage: String? = nil
 
     let settings: SettingsService
     let inputSources: InputSourceService
@@ -259,7 +260,7 @@ final class BluetoothService: ObservableObject {
             if parts.count >= 2 {
                 let mac = normalizeMac(parts[0])
                 let name = sanitizeTsvField(parts[1])
-                if !mac.isEmpty && !name.isEmpty {
+                if !mac.isEmpty && mac != "USB" && !name.isEmpty {
                     dict[mac] = name
                 }
             }
@@ -323,7 +324,7 @@ final class BluetoothService: ObservableObject {
 
                 guard let unmanagedProps = IORegistryEntryCreateCFProperty(service, "BatteryPercent" as CFString, kCFAllocatorDefault, 0),
                       let battery = unmanagedProps.takeRetainedValue() as? Int,
-                      (0...100).contains(battery) else {
+                      (1...100).contains(battery) else {
                     continue
                 }
 
@@ -457,7 +458,7 @@ final class BluetoothService: ObservableObject {
 
         if settings.rememberReleased {
             for (mac, name) in known {
-                if isNonKeyboardAccessoryName(name) {
+                if mac == "USB" || isNonKeyboardAccessoryName(name) {
                     known.removeValue(forKey: mac)
                     knownChanged = true
                     continue
@@ -515,6 +516,7 @@ final class BluetoothService: ObservableObject {
 
     // MARK: - Acciones Bluetooth
     func releaseForPeer(_ item: BluetoothKeyboardItem) {
+        guard !item.isUsb else { return }
         busyMacAddress = item.macAddress
         statusIsSuccess = false
         statusTitle = L10n.statusReleasingTitle(item.name)
@@ -546,6 +548,7 @@ final class BluetoothService: ObservableObject {
     }
 
     func disconnectOnly(_ item: BluetoothKeyboardItem) {
+        guard !item.isUsb else { return }
         busyMacAddress = item.macAddress
         statusIsSuccess = false
         statusTitle = L10n.statusDisconnectingTitle(item.name)
@@ -567,6 +570,7 @@ final class BluetoothService: ObservableObject {
     }
 
     func connectHere(_ item: BluetoothKeyboardItem) {
+        guard !item.isUsb else { return }
         busyMacAddress = item.macAddress
         statusIsSuccess = false
         statusTitle = L10n.statusConnectingTitle(item.name)
@@ -634,10 +638,25 @@ final class BluetoothService: ObservableObject {
             self.pairInstance = pair
             let res = pair.start()
             if res != kIOReturnSuccess {
+                pairInstance = nil
+                pairDelegate = nil
                 busyMacAddress = nil
+                statusIsSuccess = false
+                statusTitle = L10n.statusPairingFailedTitle(item.name)
+                statusMessage = L10n.statusPairingFailedBody
                 if let url = URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings") {
                     NSWorkspace.shared.open(url)
                 }
+            }
+        } else {
+            pairInstance = nil
+            pairDelegate = nil
+            busyMacAddress = nil
+            statusIsSuccess = false
+            statusTitle = L10n.statusPairingFailedTitle(item.name)
+            statusMessage = L10n.statusPairingFailedBody
+            if let url = URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings") {
+                NSWorkspace.shared.open(url)
             }
         }
     }
@@ -666,9 +685,22 @@ final class BluetoothService: ObservableObject {
             inq.inquiryLength = 6
             inq.updateNewDeviceNames = true
             self.inquiry = inq
-            inq.start()
+            let res = inq.start()
+            if res != kIOReturnSuccess {
+                inquiry = nil
+                inquiryDelegate = nil
+                isScanning = false
+                statusIsSuccess = false
+                statusTitle = L10n.statusErrorTitle
+                statusMessage = L10n.btEmptyBody
+            }
         } else {
+            inquiry = nil
+            inquiryDelegate = nil
             isScanning = false
+            statusIsSuccess = false
+            statusTitle = L10n.statusErrorTitle
+            statusMessage = L10n.btEmptyBody
         }
     }
 
@@ -679,15 +711,17 @@ final class BluetoothService: ObservableObject {
     }
 
     func uninstallApp() {
-        if #available(macOS 13.0, *) {
-            try? SMAppService.mainApp.unregister()
+        let cleanupLocalData: () -> Void = {
+            if #available(macOS 13.0, *) {
+                try? SMAppService.mainApp.unregister()
+            }
+            UserDefaults.standard.removePersistentDomain(forName: "com.magickeyboardsuite")
+            if let bundleId = Bundle.main.bundleIdentifier {
+                UserDefaults.standard.removePersistentDomain(forName: bundleId)
+            }
+            let configDir = (NSHomeDirectory() as NSString).appendingPathComponent(".config/magic-keyboard-suite")
+            try? FileManager.default.removeItem(atPath: configDir)
         }
-        UserDefaults.standard.removePersistentDomain(forName: "com.magickeyboardsuite")
-        if let bundleId = Bundle.main.bundleIdentifier {
-            UserDefaults.standard.removePersistentDomain(forName: bundleId)
-        }
-        let configDir = (NSHomeDirectory() as NSString).appendingPathComponent(".config/magic-keyboard-suite")
-        try? FileManager.default.removeItem(atPath: configDir)
 
         let bundleURL = Bundle.main.bundleURL
         if bundleURL.pathExtension == "app" {
@@ -697,12 +731,15 @@ final class BluetoothService: ObservableObject {
                         self?.statusIsSuccess = false
                         self?.statusTitle = L10n.statusErrorTitle
                         self?.statusMessage = error.localizedDescription
+                        self?.uninstallErrorMessage = error.localizedDescription
                         return
                     }
+                    cleanupLocalData()
                     NSApplication.shared.terminate(nil)
                 }
             }
         } else {
+            cleanupLocalData()
             NSApplication.shared.terminate(nil)
         }
     }

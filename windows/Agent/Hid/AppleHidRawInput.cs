@@ -177,14 +177,16 @@ namespace MagicKeyboardSuite.Hid
             RegisterSingle(hwnd, 0x01, 0x06, RIDEV_INPUTSINK | RIDEV_DEVNOTIFY);
             registeredPairs.Add((0x01u << 16) | 0x06u);
 
-            if (RegisterSingle(hwnd, 0x0C, 0x01, RIDEV_INPUTSINK))
+            if (RegisterSingle(hwnd, 0x0C, 0x01, RIDEV_INPUTSINK | RIDEV_DEVNOTIFY) ||
+                RegisterSingle(hwnd, 0x0C, 0x01, RIDEV_INPUTSINK))
             {
                 registeredPairs.Add((0x0Cu << 16) | 0x01u);
             }
 
             foreach (ushort page in AppleFnUsagePages)
             {
-                if (RegisterSingle(hwnd, page, 0x0000, RIDEV_INPUTSINK | RIDEV_PAGEONLY))
+                if (RegisterSingle(hwnd, page, 0x0000, RIDEV_INPUTSINK | RIDEV_PAGEONLY | RIDEV_DEVNOTIFY) ||
+                    RegisterSingle(hwnd, page, 0x0000, RIDEV_INPUTSINK | RIDEV_PAGEONLY))
                 {
                     registeredPages.Add(page);
                 }
@@ -255,7 +257,8 @@ namespace MagicKeyboardSuite.Hid
                     uint pairKey = ((uint)dev.UsagePage << 16) | dev.Usage;
                     if (registeredPairs.Contains(pairKey)) continue;
 
-                    if (RegisterSingle(hwnd, dev.UsagePage, dev.Usage, RIDEV_INPUTSINK))
+                    if (RegisterSingle(hwnd, dev.UsagePage, dev.Usage, RIDEV_INPUTSINK | RIDEV_DEVNOTIFY) ||
+                        RegisterSingle(hwnd, dev.UsagePage, dev.Usage, RIDEV_INPUTSINK))
                     {
                         registeredPairs.Add(pairKey);
                     }
@@ -312,7 +315,8 @@ namespace MagicKeyboardSuite.Hid
             if (nameLen == 0) return "";
 
             StringBuilder sb = new StringBuilder((int)nameLen + 1);
-            if (GetRawInputDeviceInfo(hDevice, RIDI_DEVICENAME, sb, ref nameLen) > 0)
+            uint res = GetRawInputDeviceInfo(hDevice, RIDI_DEVICENAME, sb, ref nameLen);
+            if (res != uint.MaxValue && res > 0)
             {
                 return sb.ToString();
             }

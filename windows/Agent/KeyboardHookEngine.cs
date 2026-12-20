@@ -33,6 +33,27 @@ namespace MagicKeyboardSuite
         private IntPtr _cachedFgHwnd = IntPtr.Zero;
         private bool _cachedFgElevated;
 
+        private sealed class ActiveKeyTranslation
+        {
+            public ushort TargetVk;
+            public ushort TargetSc;
+            public bool TargetExtended;
+            public bool AddedCtrl;
+            public bool AddedAlt;
+            public bool SuppressOnly;
+            public bool TriggeredByCmd;
+            public bool TriggeredByLeftAlt;
+            public bool TriggeredByRightCtrl;
+            public bool TriggeredByRightWin;
+        }
+
+        private readonly Dictionary<int, ActiveKeyTranslation> _activeTranslations = new Dictionary<int, ActiveKeyTranslation>();
+        private int _syntheticCtrlRefs;
+        private int _syntheticAltRefs;
+        private bool _lAltSuppressedByInjection;
+        private bool _rCtrlSuppressedByInjection;
+        private bool _rWinSuppressedByInjection;
+
         private bool _lCtrlDown;
         private bool _rCtrlDown;
         private bool _lAltDown;
@@ -55,12 +76,6 @@ namespace MagicKeyboardSuite
             0x50, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A,
             0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x30,
             0xBB, 0xBD, 0xBC, 0xBE, 0xBF, 0x08, 0x25, 0x26, 0x27, 0x28
-        };
-
-        private static readonly HashSet<int> FastAltGrVks = new HashSet<int>
-        {
-            0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x45,
-            0xDC, 0xBA, 0xBB, 0xBF, 0xDE, 0xC0
         };
 
         public KeyboardHookEngine()
@@ -98,13 +113,200 @@ namespace MagicKeyboardSuite
             _bootCampHandlesIsoSwap = kernelHandlesIsoSwap;
         }
 
-        public void ResetModifierState()
+        private void AcquireSyntheticCtrl()
         {
-            if (_cmdTabActive)
+            if (_syntheticCtrlRefs == 0 && !_lCtrlDown)
+            {
+                SendKeyVk(VK_LCONTROL, 0x1D, false, keyUp: false);
+            }
+            _syntheticCtrlRefs++;
+        }
+
+        private void ReleaseSyntheticCtrl()
+        {
+            if (_syntheticCtrlRefs <= 0) return;
+            _syntheticCtrlRefs--;
+            if (_syntheticCtrlRefs == 0 && !_lCtrlDown)
+            {
+                SendKeyVk(VK_LCONTROL, 0x1D, false, keyUp: true);
+            }
+        }
+
+        private void AcquireSyntheticAlt()
+        {
+            if (_syntheticAltRefs == 0 && !(_lAltDown && !_lAltSuppressedByInjection) && !_cmdTabActive)
+            {
+                SendKeyVk(VK_LMENU, 0x38, false, keyUp: false);
+            }
+            _syntheticAltRefs++;
+        }
+
+        private void ReleaseSyntheticAlt()
+        {
+            if (_syntheticAltRefs <= 0) return;
+            _syntheticAltRefs--;
+            if (_syntheticAltRefs == 0 && !(_lAltDown && !_lAltSuppressedByInjection) && !_cmdTabActive)
             {
                 SendKeyVk(VK_LMENU, 0x38, false, keyUp: true);
-                _cmdTabActive = false;
             }
+        }
+
+        private void SuppressPhysicalLeftAltForCombo()
+        {
+            if (_lAltDown && !_lAltSuppressedByInjection)
+            {
+                SendKeyVk(VK_LMENU, 0x38, false, keyUp: true);
+                _lAltSuppressedByInjection = true;
+            }
+        }
+
+        private void SuppressPhysicalRightCtrlForCombo()
+        {
+            if (_rCtrlDown && !_rCtrlSuppressedByInjection)
+            {
+                SendKeyVk(VK_RCONTROL, 0x1D, true, keyUp: true);
+                _rCtrlSuppressedByInjection = true;
+            }
+        }
+
+        private void SuppressPhysicalRightWinForCombo()
+        {
+            if (_rWinDown && !_rWinSuppressedByInjection && ModifierMode != 0)
+            {
+                SendKeyVk(VK_MENU_MASK, 0, false, keyUp: false);
+                SendKeyVk(VK_MENU_MASK, 0, false, keyUp: true);
+                SendKeyVk(VK_RWIN, 0x5C, true, keyUp: true);
+                _rWinSuppressedByInjection = true;
+            }
+        }
+
+        private void ReleaseSyntheticModifiersForTrigger(Func<ActiveKeyTranslation, bool> predicate)
+        {
+            foreach (ActiveKeyTranslation entry in _activeTranslations.Values)
+            {
+                if (!predicate(entry)) continue;
+                if (entry.AddedAlt)
+                {
+                    entry.AddedAlt = false;
+                    ReleaseSyntheticAlt();
+                }
+                if (entry.AddedCtrl)
+                {
+                    entry.AddedCtrl = false;
+                    ReleaseSyntheticCtrl();
+                }
+            }
+        }
+
+        private void CompleteActiveTranslation(int physicalVk)
+        {
+            if (!_activeTranslations.TryGetValue(physicalVk, out ActiveKeyTranslation? entry))
+            {
+                return;
+            }
+            _activeTranslations.Remove(physicalVk);
+
+            if (!entry.SuppressOnly)
+            {
+                SendKeyVk(entry.TargetVk, entry.TargetSc, entry.TargetExtended, keyUp: true);
+            }
+            if (entry.AddedAlt)
+            {
+                entry.AddedAlt = false;
+                ReleaseSyntheticAlt();
+            }
+            if (entry.AddedCtrl)
+            {
+                entry.AddedCtrl = false;
+                ReleaseSyntheticCtrl();
+            }
+        }
+
+        private void ClearLocalStateForUipi()
+        {
+            _activeTranslations.Clear();
+            _syntheticCtrlRefs = 0;
+            _syntheticAltRefs = 0;
+            _lAltSuppressedByInjection = false;
+            _rCtrlSuppressedByInjection = false;
+            _rWinSuppressedByInjection = false;
+            _cmdTabActive = false;
+        }
+
+        private void UpdateTrackedModifierUpWithoutInjection(int vk)
+        {
+            if (vk == VK_LSHIFT) _lShiftDown = false;
+            else if (vk == VK_RSHIFT) _rShiftDown = false;
+            else if (vk == VK_LCONTROL)
+            {
+                if (ModifierMode == 1) _lWinDown = false;
+                else _lCtrlDown = false;
+            }
+            else if (vk == VK_RCONTROL)
+            {
+                if (ModifierMode == 1)
+                {
+                    _rWinDown = false;
+                    _rWinSuppressedByInjection = false;
+                }
+                else
+                {
+                    _rCtrlDown = false;
+                    _rCtrlSuppressedByInjection = false;
+                }
+            }
+            else if (vk == VK_LMENU)
+            {
+                _lAltDown = false;
+                _lAltSuppressedByInjection = false;
+            }
+            else if (vk == VK_RMENU) _rAltDown = false;
+            else if (vk == VK_LWIN)
+            {
+                if (ModifierMode == 1) _lCtrlDown = false;
+                else _lWinDown = false;
+            }
+            else if (vk == VK_RWIN)
+            {
+                if (ModifierMode == 1)
+                {
+                    _rCtrlDown = false;
+                    _rCtrlSuppressedByInjection = false;
+                }
+                else
+                {
+                    _rWinDown = false;
+                    _rWinSuppressedByInjection = false;
+                }
+            }
+        }
+
+        public void ResetModifierState()
+        {
+            foreach (ActiveKeyTranslation entry in _activeTranslations.Values)
+            {
+                if (!entry.SuppressOnly)
+                {
+                    SendKeyVk(entry.TargetVk, entry.TargetSc, entry.TargetExtended, keyUp: true);
+                }
+            }
+            _activeTranslations.Clear();
+
+            if (_syntheticCtrlRefs > 0 && !_lCtrlDown)
+            {
+                SendKeyVk(VK_LCONTROL, 0x1D, false, keyUp: true);
+            }
+            if ((_syntheticAltRefs > 0 || _cmdTabActive) && !(_lAltDown && !_lAltSuppressedByInjection))
+            {
+                SendKeyVk(VK_LMENU, 0x38, false, keyUp: true);
+            }
+
+            _syntheticCtrlRefs = 0;
+            _syntheticAltRefs = 0;
+            _lAltSuppressedByInjection = false;
+            _rCtrlSuppressedByInjection = false;
+            _rWinSuppressedByInjection = false;
+            _cmdTabActive = false;
             _lCtrlDown = false;
             _rCtrlDown = false;
             _lAltDown = false;
@@ -123,9 +325,9 @@ namespace MagicKeyboardSuite
             if (ModifierMode != 1)
             {
                 if (_lCtrlDown && currentVk != VK_LCONTROL && (GetAsyncKeyState(VK_LCONTROL) & 0x8000) == 0) _lCtrlDown = false;
-                if (_rCtrlDown && currentVk != VK_RCONTROL && (GetAsyncKeyState(VK_RCONTROL) & 0x8000) == 0) _rCtrlDown = false;
+                if (_rCtrlDown && !_rCtrlSuppressedByInjection && currentVk != VK_RCONTROL && (GetAsyncKeyState(VK_RCONTROL) & 0x8000) == 0) _rCtrlDown = false;
             }
-            if (_lAltDown && currentVk != VK_LMENU && (GetAsyncKeyState(VK_LMENU) & 0x8000) == 0) _lAltDown = false;
+            if (_lAltDown && !_lAltSuppressedByInjection && currentVk != VK_LMENU && (GetAsyncKeyState(VK_LMENU) & 0x8000) == 0) _lAltDown = false;
         }
 
         private static bool CheckSelfElevated()
@@ -207,22 +409,55 @@ namespace MagicKeyboardSuite
                     return CallNextHookEx(_hookId, nCode, wParam, lParam);
                 }
 
-                if (OnlyAppleHardware && !_lastKeyWasApple)
-                {
-                    return CallNextHookEx(_hookId, nCode, wParam, lParam);
-                }
-
-                if (IsForegroundBlockedByUipi())
-                {
-                    return CallNextHookEx(_hookId, nCode, wParam, lParam);
-                }
-
                 int msg = wParam.ToInt32();
                 bool isDown = (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN);
                 bool isUp = (msg == WM_KEYUP || msg == WM_SYSKEYUP);
                 int vk = (int)kb.vkCode;
                 int sc = (int)kb.scanCode;
                 bool isExtended = (kb.flags & LLKHF_EXTENDED) != 0;
+                bool uipiBlocked = IsForegroundBlockedByUipi();
+
+                // Completar siempre el KEYUP de teclas previamente traducidas antes de los retornos tempranos
+                // (evita Ctrl/Alt o teclas destino colgadas al cambiar de teclado o entrar en una ventana elevada).
+                if (isUp && _activeTranslations.ContainsKey(vk))
+                {
+                    if (!uipiBlocked)
+                    {
+                        CompleteActiveTranslation(vk);
+                        return (IntPtr)1;
+                    }
+
+                    if (_activeTranslations.TryGetValue(vk, out ActiveKeyTranslation? uipiEntry))
+                    {
+                        _activeTranslations.Remove(vk);
+                        if (uipiEntry.AddedAlt && _syntheticAltRefs > 0) _syntheticAltRefs--;
+                        if (uipiEntry.AddedCtrl && _syntheticCtrlRefs > 0) _syntheticCtrlRefs--;
+                    }
+                }
+
+                if ((OnlyAppleHardware && !_lastKeyWasApple) || uipiBlocked)
+                {
+                    if (isUp)
+                    {
+                        UpdateTrackedModifierUpWithoutInjection(vk);
+                        if (!_lWinDown && !_rWinDown && _cmdTabActive)
+                        {
+                            _cmdTabActive = false;
+                            if (!uipiBlocked && _syntheticAltRefs == 0 && !(_lAltDown && !_lAltSuppressedByInjection))
+                            {
+                                SendKeyVk(VK_LMENU, 0x38, false, keyUp: true);
+                            }
+                        }
+                    }
+                    else if (uipiBlocked &&
+                             (_activeTranslations.Count > 0 || _syntheticCtrlRefs > 0 || _syntheticAltRefs > 0 ||
+                              _lAltSuppressedByInjection || _rCtrlSuppressedByInjection || _rWinSuppressedByInjection || _cmdTabActive))
+                    {
+                        ClearLocalStateForUipi();
+                    }
+
+                    return CallNextHookEx(_hookId, nCode, wParam, lParam);
+                }
 
                 SyncPhysicalModifiers(vk);
 
@@ -231,20 +466,27 @@ namespace MagicKeyboardSuite
 
                 // 1. Intercambio físico ISO: [º ª \] (SC 0x56) <-> [< >] (SC 0x29)
                 // Si KeyMagic2/KeyMagic ya intercambia HID 0x35 <-> 0x64 en el núcleo, evitar doble intercambio.
-                if (SwapIsoKeys && !isExtended && !_bootCampHandlesIsoSwap)
+                if (SwapIsoKeys && !isExtended && !_bootCampHandlesIsoSwap && isDown)
                 {
-                    if (sc == 0x56)
+                    if (sc == 0x56 || sc == 0x29)
                     {
-                        uint mappedVk = MapVirtualKey(0x29, 1);
-                        if (mappedVk == 0) mappedVk = 0xDC;
-                        SendKeyVk((ushort)mappedVk, 0x29, false, isUp);
-                        return (IntPtr)1;
-                    }
-                    if (sc == 0x29)
-                    {
-                        uint mappedVk = MapVirtualKey(0x56, 1);
-                        if (mappedVk == 0) mappedVk = 0xE2;
-                        SendKeyVk((ushort)mappedVk, 0x56, false, isUp);
+                        if (_activeTranslations.TryGetValue(vk, out ActiveKeyTranslation? existingIso))
+                        {
+                            SendKeyVk(existingIso.TargetVk, existingIso.TargetSc, existingIso.TargetExtended, keyUp: false);
+                            return (IntPtr)1;
+                        }
+
+                        ushort targetSc = sc == 0x56 ? (ushort)0x29 : (ushort)0x56;
+                        uint mappedVk = MapVirtualKeyEx(targetSc, 1, GetForegroundKeyboardLayout());
+                        if (mappedVk == 0) mappedVk = sc == 0x56 ? 0xDCu : 0xE2u;
+                        ushort targetVk = (ushort)mappedVk;
+                        _activeTranslations[vk] = new ActiveKeyTranslation
+                        {
+                            TargetVk = targetVk,
+                            TargetSc = targetSc,
+                            TargetExtended = false
+                        };
+                        SendKeyVk(targetVk, targetSc, false, keyUp: false);
                         return (IntPtr)1;
                     }
                 }
@@ -275,6 +517,12 @@ namespace MagicKeyboardSuite
                     if (vk == VK_RWIN)
                     {
                         _rCtrlDown = isDown;
+                        if (isUp && _rCtrlSuppressedByInjection)
+                        {
+                            _rCtrlSuppressedByInjection = false;
+                            ReleaseSyntheticModifiersForTrigger(t => t.TriggeredByRightCtrl);
+                            return (IntPtr)1;
+                        }
                         SendKeyVk(VK_RCONTROL, 0x1D, true, isUp);
                         return (IntPtr)1;
                     }
@@ -287,6 +535,12 @@ namespace MagicKeyboardSuite
                     if (vk == VK_RCONTROL)
                     {
                         _rWinDown = isDown;
+                        if (isUp && _rWinSuppressedByInjection)
+                        {
+                            _rWinSuppressedByInjection = false;
+                            ReleaseSyntheticModifiersForTrigger(t => t.TriggeredByRightWin);
+                            return (IntPtr)1;
+                        }
                         SendKeyVk(VK_RWIN, 0x5C, true, isUp);
                         return (IntPtr)1;
                     }
@@ -294,30 +548,71 @@ namespace MagicKeyboardSuite
                 else
                 {
                     if (vk == VK_LCONTROL) _lCtrlDown = isDown;
-                    if (vk == VK_RCONTROL) _rCtrlDown = isDown;
+                    if (vk == VK_RCONTROL)
+                    {
+                        _rCtrlDown = isDown;
+                        if (isUp && _rCtrlSuppressedByInjection)
+                        {
+                            _rCtrlSuppressedByInjection = false;
+                            ReleaseSyntheticModifiersForTrigger(t => t.TriggeredByRightCtrl);
+                            return (IntPtr)1;
+                        }
+                    }
                     if (vk == VK_LWIN)
                     {
                         _lWinDown = isDown;
-                        if (!isDown && !_rWinDown && _cmdTabActive)
+                        if (!isDown && !_rWinDown)
                         {
-                            SendKeyVk(VK_LMENU, 0x38, false, keyUp: true);
-                            _cmdTabActive = false;
+                            if (_cmdTabActive)
+                            {
+                                _cmdTabActive = false;
+                                if (_syntheticAltRefs == 0)
+                                {
+                                    SendKeyVk(VK_LMENU, 0x38, false, keyUp: true);
+                                }
+                            }
+                            ReleaseSyntheticModifiersForTrigger(t => t.TriggeredByCmd);
                         }
                         if (ModifierMode == 0) return (IntPtr)1;
                     }
                     if (vk == VK_RWIN)
                     {
                         _rWinDown = isDown;
-                        if (!isDown && !_lWinDown && _cmdTabActive)
+                        if (!isDown && !_lWinDown)
                         {
-                            SendKeyVk(VK_LMENU, 0x38, false, keyUp: true);
-                            _cmdTabActive = false;
+                            if (_cmdTabActive)
+                            {
+                                _cmdTabActive = false;
+                                if (_syntheticAltRefs == 0)
+                                {
+                                    SendKeyVk(VK_LMENU, 0x38, false, keyUp: true);
+                                }
+                            }
+                            ReleaseSyntheticModifiersForTrigger(t => t.TriggeredByCmd);
+                        }
+                        if (isUp && _rWinSuppressedByInjection)
+                        {
+                            _rWinSuppressedByInjection = false;
+                            ReleaseSyntheticModifiersForTrigger(t => t.TriggeredByRightWin);
+                            return (IntPtr)1;
                         }
                         if (ModifierMode == 0) return (IntPtr)1;
                     }
                 }
 
-                if (vk == VK_LMENU) _lAltDown = isDown;
+                if (vk == VK_LMENU)
+                {
+                    _lAltDown = isDown;
+                    if (isUp)
+                    {
+                        ReleaseSyntheticModifiersForTrigger(t => t.TriggeredByLeftAlt);
+                        if (_lAltSuppressedByInjection)
+                        {
+                            _lAltSuppressedByInjection = false;
+                            return (IntPtr)1;
+                        }
+                    }
+                }
                 if (vk == VK_RMENU) _rAltDown = isDown;
 
                 bool cmdDown = _lWinDown || _rWinDown;
@@ -327,76 +622,198 @@ namespace MagicKeyboardSuite
                 bool effectiveFn = _fnDown || (RightOptionAsFn && _rAltDown);
 
                 // 3. Option Izquierdo (LAlt) como AltGr en cualquiera de las 17 disposiciones de Apple
-                if (LeftOptionAsAltGr && _lAltDown && !ctrlDown && !cmdDown && LayoutHasAltGrSymbol(vk, sc, physicalShiftDown))
+                if (LeftOptionAsAltGr && _lAltDown && !ctrlDown && !cmdDown && isDown && LayoutHasAltGrSymbol(vk, sc, physicalShiftDown))
                 {
-                    if (isDown)
+                    _activeTranslations[vk] = new ActiveKeyTranslation
                     {
-                        SendAltGrKey((ushort)vk, (ushort)sc, physicalShiftDown);
-                    }
+                        SuppressOnly = true,
+                        TriggeredByLeftAlt = true
+                    };
+                    SendAltGrKey((ushort)vk, (ushort)sc, physicalShiftDown);
                     return (IntPtr)1;
                 }
 
                 // 4. Supr e Inicio/Fin/RePág/AvPág
-                if (MacNavigationShortcuts)
+                if (MacNavigationShortcuts && isDown)
                 {
                     if (vk == 0x08)
                     {
                         if (effectiveFn || _rCtrlDown || _rWinDown)
                         {
-                            SendKeyVk(0x2E, 0x53, true, isUp);
+                            if (_activeTranslations.TryGetValue(vk, out ActiveKeyTranslation? existingDel) && !existingDel.SuppressOnly)
+                            {
+                                SendKeyVk(existingDel.TargetVk, existingDel.TargetSc, existingDel.TargetExtended, keyUp: false);
+                                return (IntPtr)1;
+                            }
+
+                            bool triggeredByRightCtrl = !effectiveFn && _rCtrlDown;
+                            bool triggeredByRightWin = !effectiveFn && !_rCtrlDown && _rWinDown;
+                            if (triggeredByRightCtrl) SuppressPhysicalRightCtrlForCombo();
+                            if (triggeredByRightWin) SuppressPhysicalRightWinForCombo();
+
+                            _activeTranslations[vk] = new ActiveKeyTranslation
+                            {
+                                TargetVk = 0x2E,
+                                TargetSc = 0x53,
+                                TargetExtended = true,
+                                TriggeredByRightCtrl = triggeredByRightCtrl,
+                                TriggeredByRightWin = triggeredByRightWin
+                            };
+                            SendKeyVk(0x2E, 0x53, true, keyUp: false);
                             return (IntPtr)1;
                         }
                         if (_lAltDown && !ctrlDown && !cmdDown)
                         {
-                            SendModifiedKey(0x08, 0x0E, false, ctrl: true, alt: false, physicalShiftDown, isUp);
+                            if (_activeTranslations.TryGetValue(vk, out ActiveKeyTranslation? existingWordDel) && !existingWordDel.SuppressOnly)
+                            {
+                                SendKeyVk(existingWordDel.TargetVk, existingWordDel.TargetSc, existingWordDel.TargetExtended, keyUp: false);
+                                return (IntPtr)1;
+                            }
+
+                            AcquireSyntheticCtrl();
+                            SuppressPhysicalLeftAltForCombo();
+                            _activeTranslations[vk] = new ActiveKeyTranslation
+                            {
+                                TargetVk = 0x08,
+                                TargetSc = 0x0E,
+                                TargetExtended = false,
+                                AddedCtrl = true,
+                                TriggeredByLeftAlt = true
+                            };
+                            SendKeyVk(0x08, 0x0E, false, keyUp: false);
                             return (IntPtr)1;
                         }
                     }
 
                     if (effectiveFn || (cmdDown && ModifierMode == 0 && !_cmdTabActive))
                     {
-                        if (vk == 0x25) { SendKeyVk(0x24, 0x47, true, isUp); return (IntPtr)1; }
-                        if (vk == 0x27) { SendKeyVk(0x23, 0x4F, true, isUp); return (IntPtr)1; }
-                        if (vk == 0x26) { SendKeyVk(0x21, 0x49, true, isUp); return (IntPtr)1; }
-                        if (vk == 0x28) { SendKeyVk(0x22, 0x51, true, isUp); return (IntPtr)1; }
+                        ushort navVk = 0;
+                        ushort navSc = 0;
+                        if (vk == 0x25) { navVk = 0x24; navSc = 0x47; }
+                        else if (vk == 0x27) { navVk = 0x23; navSc = 0x4F; }
+                        else if (vk == 0x26) { navVk = 0x21; navSc = 0x49; }
+                        else if (vk == 0x28) { navVk = 0x22; navSc = 0x51; }
+
+                        if (navVk != 0)
+                        {
+                            if (!_activeTranslations.ContainsKey(vk))
+                            {
+                                _activeTranslations[vk] = new ActiveKeyTranslation
+                                {
+                                    TargetVk = navVk,
+                                    TargetSc = navSc,
+                                    TargetExtended = true,
+                                    TriggeredByCmd = !effectiveFn && cmdDown
+                                };
+                            }
+                            SendKeyVk(navVk, navSc, true, keyUp: false);
+                            return (IntPtr)1;
+                        }
                     }
 
                     if (_lAltDown && !ctrlDown && !cmdDown && (vk == 0x25 || vk == 0x27))
                     {
-                        SendModifiedKey((ushort)vk, (ushort)sc, true, ctrl: true, alt: false, physicalShiftDown, isUp);
+                        if (_activeTranslations.TryGetValue(vk, out ActiveKeyTranslation? existingWordNav) && !existingWordNav.SuppressOnly)
+                        {
+                            SendKeyVk(existingWordNav.TargetVk, existingWordNav.TargetSc, existingWordNav.TargetExtended, keyUp: false);
+                            return (IntPtr)1;
+                        }
+
+                        AcquireSyntheticCtrl();
+                        SuppressPhysicalLeftAltForCombo();
+                        _activeTranslations[vk] = new ActiveKeyTranslation
+                        {
+                            TargetVk = (ushort)vk,
+                            TargetSc = (ushort)sc,
+                            TargetExtended = true,
+                            AddedCtrl = true,
+                            TriggeredByLeftAlt = true
+                        };
+                        SendKeyVk((ushort)vk, (ushort)sc, true, keyUp: false);
                         return (IntPtr)1;
                     }
                 }
 
                 // 5. Atajos de Command (⌘) en Modo Mac (0)
-                if (ModifierMode == 0 && cmdDown)
+                if (ModifierMode == 0 && cmdDown && isDown)
                 {
                     // ⌘ + Q -> Alt + F4
                     if (vk == 0x51)
                     {
-                        SendModifiedKey(0x73, 0x3E, false, ctrl: false, alt: true, physicalShiftAlreadyDown: true, isUp);
+                        if (_activeTranslations.TryGetValue(vk, out ActiveKeyTranslation? existingQuit) && !existingQuit.SuppressOnly)
+                        {
+                            SendKeyVk(existingQuit.TargetVk, existingQuit.TargetSc, existingQuit.TargetExtended, keyUp: false);
+                            return (IntPtr)1;
+                        }
+
+                        AcquireSyntheticAlt();
+                        _activeTranslations[vk] = new ActiveKeyTranslation
+                        {
+                            TargetVk = 0x73,
+                            TargetSc = 0x3E,
+                            TargetExtended = false,
+                            AddedAlt = true,
+                            TriggeredByCmd = true
+                        };
+                        SendKeyVk(0x73, 0x3E, false, keyUp: false);
                         return (IntPtr)1;
                     }
                     // ⌘ + Tab -> Mantiene Alt pulsado mientras ⌘ siga pulsado para navegar entre múltiples apps
                     if (vk == 0x09)
                     {
-                        if (isDown && !_cmdTabActive)
+                        if (!_cmdTabActive)
                         {
                             _cmdTabActive = true;
-                            SendKeyVk(VK_LMENU, 0x38, false, keyUp: false);
+                            if (_syntheticAltRefs == 0 && !(_lAltDown && !_lAltSuppressedByInjection))
+                            {
+                                SendKeyVk(VK_LMENU, 0x38, false, keyUp: false);
+                            }
                         }
-                        SendKeyVk(0x09, 0x0F, false, isUp);
+                        if (!_activeTranslations.ContainsKey(vk))
+                        {
+                            _activeTranslations[vk] = new ActiveKeyTranslation
+                            {
+                                TargetVk = 0x09,
+                                TargetSc = 0x0F,
+                                TargetExtended = false,
+                                TriggeredByCmd = true
+                            };
+                        }
+                        SendKeyVk(0x09, 0x0F, false, keyUp: false);
                         return (IntPtr)1;
                     }
                     // ⌘ + Espacio -> Búsqueda de Windows (Win + S)
                     if (vk == 0x20)
                     {
-                        if (isDown) SendWinCombo(0x53);
+                        if (!_activeTranslations.ContainsKey(vk))
+                        {
+                            _activeTranslations[vk] = new ActiveKeyTranslation
+                            {
+                                SuppressOnly = true,
+                                TriggeredByCmd = true
+                            };
+                            SendWinCombo(0x53);
+                        }
                         return (IntPtr)1;
                     }
                     if (!_cmdTabActive && CmdToCtrlVks.Contains(vk))
                     {
-                        SendModifiedKey((ushort)vk, (ushort)sc, isExtended, ctrl: true, alt: false, physicalShiftDown, isUp);
+                        if (_activeTranslations.TryGetValue(vk, out ActiveKeyTranslation? existingCmd) && !existingCmd.SuppressOnly)
+                        {
+                            SendKeyVk(existingCmd.TargetVk, existingCmd.TargetSc, existingCmd.TargetExtended, keyUp: false);
+                            return (IntPtr)1;
+                        }
+
+                        AcquireSyntheticCtrl();
+                        _activeTranslations[vk] = new ActiveKeyTranslation
+                        {
+                            TargetVk = (ushort)vk,
+                            TargetSc = (ushort)sc,
+                            TargetExtended = isExtended,
+                            AddedCtrl = true,
+                            TriggeredByCmd = true
+                        };
+                        SendKeyVk((ushort)vk, (ushort)sc, isExtended, keyUp: false);
                         return (IntPtr)1;
                     }
                 }
@@ -413,33 +830,50 @@ namespace MagicKeyboardSuite
                     bool triggerMedia = MediaKeysDefault ? (!fnModifier && !optDown && !cmdDown) : fnModifier;
                     if (triggerMedia && BootCampKeyboardDriverBridge.IsUserModeHandledMediaKey(vk))
                     {
-                        if (isDown) ExecuteAppleMediaKey(vk);
+                        if (isDown && !_activeTranslations.ContainsKey(vk))
+                        {
+                            _activeTranslations[vk] = new ActiveKeyTranslation { SuppressOnly = true };
+                            ExecuteAppleMediaKey(vk);
+                        }
                         return (IntPtr)1;
                     }
+                }
+                if (isDown && _activeTranslations.ContainsKey(vk))
+                {
+                    return (IntPtr)1;
                 }
             }
 
             return CallNextHookEx(_hookId, nCode, wParam, lParam);
         }
 
+        private static IntPtr GetForegroundKeyboardLayout()
+        {
+            IntPtr fg = GetForegroundWindow();
+            uint tid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out _) : 0;
+            return GetKeyboardLayout(tid);
+        }
+
         private static bool LayoutHasAltGrSymbol(int vk, int sc, bool shift)
         {
-            if (FastAltGrVks.Contains(vk)) return true;
-
             // Solo consultar teclas imprimibles alfanuméricas u OEM (evita teclas de función, flechas o modificadores)
             bool isPrintableCandidate = (vk >= 0x30 && vk <= 0x5A) || (vk >= 0xBA && vk <= 0xE2);
             if (!isPrintableCandidate) return false;
 
             try
             {
-                IntPtr fg = GetForegroundWindow();
-                uint tid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out _) : 0;
-                IntPtr hkl = GetKeyboardLayout(tid);
+                IntPtr hkl = GetForegroundKeyboardLayout();
 
                 byte[] keyState = new byte[256];
                 keyState[0x11] = 0x80; // VK_CONTROL
-                keyState[0x12] = 0x80; // VK_MENU (Ctrl + Alt == AltGr)
-                if (shift) keyState[0x10] = 0x80; // VK_SHIFT
+                keyState[0xA2] = 0x80; // VK_LCONTROL
+                keyState[0x12] = 0x80; // VK_MENU
+                keyState[0xA5] = 0x80; // VK_RMENU (Ctrl + Alt == AltGr)
+                if (shift)
+                {
+                    keyState[0x10] = 0x80; // VK_SHIFT
+                    keyState[0xA0] = 0x80; // VK_LSHIFT
+                }
 
                 StringBuilder sb = new StringBuilder(8);
                 // uFlags = 0x04 evita alterar el estado de acentos muertos (dead keys) en Windows 10 1607+ / 11
@@ -512,25 +946,6 @@ namespace MagicKeyboardSuite
             _ = physicalShiftAlreadyDown;
         }
 
-        private static void SendModifiedKey(ushort vk, ushort sc, bool extended, bool ctrl, bool alt, bool physicalShiftAlreadyDown, bool isUp)
-        {
-            // No inyectamos ni soltamos VK_LSHIFT sintético cuando el usuario mantiene Shift físicamente,
-            // evitando desincronizar atajos repetidos como ⌘+Shift+Z o ⌘+Shift+T.
-            _ = physicalShiftAlreadyDown;
-            if (!isUp)
-            {
-                if (ctrl) SendKeyVk(VK_LCONTROL, 0x1D, false, false);
-                if (alt) SendKeyVk(VK_LMENU, 0x38, false, false);
-                SendKeyVk(vk, sc, extended, false);
-            }
-            else
-            {
-                SendKeyVk(vk, sc, extended, true);
-                if (alt) SendKeyVk(VK_LMENU, 0x38, false, true);
-                if (ctrl) SendKeyVk(VK_LCONTROL, 0x1D, false, true);
-            }
-        }
-
         public void Dispose()
         {
             ResetModifierState();
@@ -556,6 +971,7 @@ namespace MagicKeyboardSuite
         private const ushort VK_RMENU = 0xA5;
         private const ushort VK_LWIN = 0x5B;
         private const ushort VK_RWIN = 0x5C;
+        private const ushort VK_MENU_MASK = 0xE8;
 
         private const int INPUT_KEYBOARD = 1;
         private const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
@@ -629,7 +1045,7 @@ namespace MagicKeyboardSuite
         private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
         [DllImport("user32.dll")]
-        private static extern uint MapVirtualKey(uint uCode, uint uMapType);
+        private static extern uint MapVirtualKeyEx(uint uCode, uint uMapType, IntPtr dwhkl);
 
         [DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int vKey);

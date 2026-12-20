@@ -34,20 +34,24 @@ struct MenuBarContentView: View {
             } else {
                 ForEach(bluetooth.keyboards) { item in
                     let batSuffix = item.batteryPercent.map { " (\($0)%)" } ?? ""
-                    Menu("\(item.name) — \(item.state.label)\(batSuffix)") {
-                        if item.state != .connected {
-                            Button(L10n.actionConnect) {
-                                bluetooth.connectHere(item)
+                    if item.isUsb {
+                        Text("\(item.name) — USB\(batSuffix)")
+                    } else {
+                        Menu("\(item.name) — \(item.state.label)\(batSuffix)") {
+                            if item.state != .connected {
+                                Button(L10n.actionConnect) {
+                                    bluetooth.connectHere(item)
+                                }
                             }
-                        }
-                        if item.state == .connected || item.state == .pairedDisconnected {
-                            Button(L10n.actionRelease) {
-                                bluetooth.releaseForPeer(item)
+                            if item.state == .connected || item.state == .pairedDisconnected {
+                                Button(L10n.actionRelease) {
+                                    bluetooth.releaseForPeer(item)
+                                }
                             }
-                        }
-                        if item.state == .connected {
-                            Button(L10n.actionDisconnect) {
-                                bluetooth.disconnectOnly(item)
+                            if item.state == .connected {
+                                Button(L10n.actionDisconnect) {
+                                    bluetooth.disconnectOnly(item)
+                                }
                             }
                         }
                     }

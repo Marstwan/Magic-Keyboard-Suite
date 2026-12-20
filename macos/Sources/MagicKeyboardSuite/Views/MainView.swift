@@ -96,6 +96,17 @@ struct MainView: View {
         } message: {
             Text(L10n.uninstallConfirmMessage)
         }
+        .alert(
+            L10n.statusErrorTitle,
+            isPresented: Binding(
+                get: { bluetooth.uninstallErrorMessage != nil },
+                set: { if !$0 { bluetooth.uninstallErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(bluetooth.uninstallErrorMessage ?? "")
+        }
     }
 
     // MARK: - Página 1: Teclados Bluetooth
@@ -244,18 +255,23 @@ struct MainView: View {
                 title: L10n.layoutActiveTitle,
                 subtitle: L10n.layoutActiveSubtitle(inputSources.currentLayoutName)
             ) {
-                Picker("", selection: $settings.selectedLayoutKlid) {
+                Picker(
+                    "",
+                    selection: Binding(
+                        get: { settings.selectedLayoutKlid },
+                        set: { newKlid in
+                            guard settings.selectedLayoutKlid != newKlid else { return }
+                            settings.selectedLayoutKlid = newKlid
+                            inputSources.selectLayout(klid: newKlid)
+                        }
+                    )
+                ) {
                     ForEach(AppleLayoutDefinition.all) { layout in
                         Text(layout.name).tag(layout.klid)
                     }
                 }
                 .labelsHidden()
                 .frame(width: Theme.Size.comboWidth)
-                .onChange(of: settings.selectedLayoutKlid) { newKlid in
-                    if !settings.isExternalLayoutSync {
-                        inputSources.selectLayout(klid: newKlid)
-                    }
-                }
             }
 
             SettingsCard(

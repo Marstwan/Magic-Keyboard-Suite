@@ -8,7 +8,7 @@ final class SettingsService: ObservableObject {
     static let shared = SettingsService()
 
     private let defaults: UserDefaults
-    private var isSyncingLayoutFromSystem = false
+    private var isSyncingLoginItem = false
 
     @Published var deviceFilter: DeviceFilterMode {
         didSet { defaults.set(deviceFilter.rawValue, forKey: SettingsKey.deviceFilter) }
@@ -20,8 +20,16 @@ final class SettingsService: ObservableObject {
 
     @Published var launchAtLogin: Bool {
         didSet {
+            guard !isSyncingLoginItem else { return }
             defaults.set(launchAtLogin, forKey: SettingsKey.launchAtLogin)
             updateLoginItem(enabled: launchAtLogin)
+            let actual = Self.isLoginItemRegistered()
+            if actual != launchAtLogin {
+                isSyncingLoginItem = true
+                launchAtLogin = actual
+                defaults.set(actual, forKey: SettingsKey.launchAtLogin)
+                isSyncingLoginItem = false
+            }
         }
     }
 
@@ -50,6 +58,7 @@ final class SettingsService: ObservableObject {
 
     private init() {
         let suite = UserDefaults(suiteName: "com.magickeyboardsuite") ?? .standard
+        let hasSavedLoginPref = suite.object(forKey: SettingsKey.launchAtLogin) != nil
         suite.register(defaults: SettingsKey.defaults)
         self.defaults = suite
 
@@ -67,16 +76,31 @@ final class SettingsService: ObservableObject {
         let seen = suite.bool(forKey: SettingsKey.hasSeenOnboarding)
         self.hasSeenOnboarding = seen
         self.isShowingOnboarding = !seen
+
+        if !hasSavedLoginPref && launchAtLogin {
+            updateLoginItem(enabled: true)
+            defaults.set(launchAtLogin, forKey: SettingsKey.launchAtLogin)
+        }
+        let actualLoginState = Self.isLoginItemRegistered()
+        if launchAtLogin != actualLoginState {
+            isSyncingLoginItem = true
+            launchAtLogin = actualLoginState
+            isSyncingLoginItem = false
+        }
     }
 
     func syncSelectedLayoutFromSystem(_ klid: String) {
         guard selectedLayoutKlid != klid else { return }
-        isSyncingLayoutFromSystem = true
         selectedLayoutKlid = klid
-        isSyncingLayoutFromSystem = false
     }
 
-    var isExternalLayoutSync: Bool { isSyncingLayoutFromSystem }
+    private static func isLoginItemRegistered() -> Bool {
+        if #available(macOS 13.0, *) {
+            let status = SMAppService.mainApp.status
+            return status == .enabled || status == .requiresApproval
+        }
+        return false
+    }
 
     private func updateLoginItem(enabled: Bool) {
         if #available(macOS 13.0, *) {

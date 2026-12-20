@@ -19,25 +19,39 @@ SWIFT_CACHE="$MAC_DIR/.build/swift-cache"
 
 mkdir -p "$MACOS_BIN" "$RESOURCES" "$SWIFT_CACHE"
 
-echo "==> Compilando MagicKeyboardSuite (SwiftUI nativo)..."
+echo "==> Compilando MagicKeyboardSuite (SwiftUI nativo, universal)..."
 SWIFT_FILES=()
 while IFS= read -r -d '' f; do
     SWIFT_FILES+=("$f")
 done < <(find "$MAC_DIR/Sources/MagicKeyboardSuite" -name '*.swift' -print0 | sort -z)
 
-swiftc \
-    -O \
-    -module-cache-path "$SWIFT_CACHE" \
-    -sdk "$(xcrun --show-sdk-path)" \
-    -target "$(uname -m)-apple-macos13.0" \
-    -framework SwiftUI \
-    -framework AppKit \
-    -framework IOBluetooth \
-    -framework IOKit \
-    -framework Carbon \
-    -framework ServiceManagement \
-    "${SWIFT_FILES[@]}" \
-    -o "$MACOS_BIN/MagicKeyboardSuite"
+BUILD_ARCHS="${BUILD_ARCHS:-arm64 x86_64}"
+SDK_PATH="$(xcrun --show-sdk-path)"
+ARCH_BINS=()
+for arch in $BUILD_ARCHS; do
+    ARCH_BIN="$MAC_DIR/.build/MagicKeyboardSuite-$arch"
+    echo "    -> Arquitectura: $arch"
+    swiftc \
+        -O \
+        -module-cache-path "$SWIFT_CACHE" \
+        -sdk "$SDK_PATH" \
+        -target "${arch}-apple-macos13.0" \
+        -framework SwiftUI \
+        -framework AppKit \
+        -framework IOBluetooth \
+        -framework IOKit \
+        -framework Carbon \
+        -framework ServiceManagement \
+        "${SWIFT_FILES[@]}" \
+        -o "$ARCH_BIN"
+    ARCH_BINS+=("$ARCH_BIN")
+done
+
+if [[ "${#ARCH_BINS[@]}" -eq 1 ]]; then
+    cp "${ARCH_BINS[0]}" "$MACOS_BIN/MagicKeyboardSuite"
+else
+    lipo -create "${ARCH_BINS[@]}" -output "$MACOS_BIN/MagicKeyboardSuite"
+fi
 
 cp "$ROOT_DIR/shared/assets/AppIcon.icns" "$RESOURCES/AppIcon.icns"
 

@@ -12,6 +12,8 @@ namespace MagicKeyboardSuite.Diagnostics
     {
         private readonly TextBox _logBox;
         private readonly Label _fnStatusLabel;
+        private readonly Font _monoFont;
+        private readonly Font _boldFont;
         private readonly Dictionary<IntPtr, CachedRawDevice> _deviceCache = new Dictionary<IntPtr, CachedRawDevice>();
         private readonly HashSet<ushort> _registeredPages = new HashSet<ushort>();
         private readonly HashSet<uint> _registeredPairs = new HashSet<uint>();
@@ -22,6 +24,9 @@ namespace MagicKeyboardSuite.Diagnostics
             Width = 860;
             Height = 580;
             StartPosition = FormStartPosition.CenterScreen;
+
+            _monoFont = new Font("Consolas", 9.5f);
+            _boldFont = new Font(Font, FontStyle.Bold);
 
             var topPanel = new Panel
             {
@@ -52,7 +57,7 @@ namespace MagicKeyboardSuite.Diagnostics
                 ReadOnly = true,
                 ScrollBars = ScrollBars.Both,
                 WordWrap = false,
-                Font = new Font("Consolas", 9.5f)
+                Font = _monoFont
             };
 
             var btnCopy = new Button { Text = "Copiar registro", Width = 120, Height = 26 };
@@ -76,7 +81,7 @@ namespace MagicKeyboardSuite.Diagnostics
             {
                 AutoSize = true,
                 Padding = new Padding(12, 6, 0, 0),
-                Font = new Font(Font, FontStyle.Bold),
+                Font = _boldFont,
                 Text = "Estado Fn detectado: —"
             };
 
@@ -103,6 +108,17 @@ namespace MagicKeyboardSuite.Diagnostics
         {
             ResetCache();
             base.OnFormClosed(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                ResetCache();
+                _monoFont.Dispose();
+                _boldFont.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         private void ResetCache()

@@ -84,6 +84,7 @@
   "layout.drivers.success": "Successfully installed {0} official Apple keyboard layouts.",
   "layout.drivers.notFound": "Could not find BootCamp.msi or keyboard driver files (*A.dll) in the selected location.",
   "layout.drivers.invalidSignature": "Files were rejected because their Apple/Microsoft Authenticode digital signature is missing or invalid.",
+  "layout.drivers.installError": "Could not complete the Apple keyboard layouts installation (UAC cancelled or access error).",
   "layout.iso.title": "ISO keys [º ª \\] and [< >]",
   "layout.iso.subtitle": "[º ª \\] next to 1 and [< >] next to left Shift, the same on macOS and Windows",
   "layout.option.title": "Left Option (⌥) for symbols (@ # € [ ] { } \\ | ~)",
